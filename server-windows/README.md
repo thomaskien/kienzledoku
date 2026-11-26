@@ -1,10 +1,12 @@
-# kienzledoku Serverkomponenten 1.8.3
+# kienzledoku Serverkomponenten 1.8.4
 
-Die Serverkomponenten gehören jetzt zur gemeinsamen Version **1.8.3**. Unter
-Windows das gemeinsame `kienzledoku-1.8.3-windows-x64-setup.exe` öffnen und
+Die Serverkomponenten gehören jetzt zur gemeinsamen Version **1.8.4**. Unter
+Windows das gemeinsame `kienzledoku-1.8.4-windows-x64-setup.exe` öffnen und
 Server oder Client und Server wählen. Es richtet eine eigene Ubuntu-24.04-WSL2-
 Umgebung mit Whisper large-v3, pyannote Community-1, llama.cpp und Commander ein.
 Die vorherige separate Serverausgabe hieß 1.13; sie bleibt unverändert erhalten.
+
+Der Windows-Assistent zeigt die Größe der Modelldateien und den gemessenen VRAM-Bedarf. Whisper, Sprechertrennung und LLM lassen sich einzelnen NVIDIA-Grafikkarten zuordnen. Die Auswahl wird für spätere Installationen über die Geräte-UUID gespeichert.
 
 Bei einem Fehler zeigt der Windows-Assistent den betroffenen Schritt. Über „Fehlerdetails kopieren“ lassen sich Version und Diagnose weitergeben.
 

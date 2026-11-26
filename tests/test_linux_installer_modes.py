@@ -162,11 +162,14 @@ class LinuxModeTests(unittest.TestCase):
 
     def test_units_child_process_and_model_assets_use_the_chosen_devices(self):
         rows = f'0, {GPU_A}, RTX 2070, 8192\n1, {GPU_B}, RTX 3090, 24576'
-        for choice, folder in [('large-v3','whisper'),('turbo-int8','whisper-turbo')]:
-            with self.subTest(whisper=choice), tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
+        for choice, folder, wsl in [('large-v3','whisper',False),('turbo-int8','whisper-turbo',False),('large-v3','whisper',True)]:
+            with self.subTest(whisper=choice,wsl=wsl), tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                 cfg, settings, _, _, _ = self.ask_server(inventory=rows,responses={
                     'GPU-Index für Whisper':'0','GPU-Index für pyannote':'1','GPU-Index für LLM':'1',
                     'Zu installierende Modelle':'gemma4-e4b-qat-q4','Whisper-Modell':choice})
+                if wsl:
+                    del cfg['NativeBind']
+                    install_server.check_assignments(cfg)
                 root=Path(directory)
                 stack.enter_context(mock.patch.object(install_server,'ROOT',ROOT/'server-windows'))
                 stack.enter_context(mock.patch.object(install_server,'STATE',root/'state'))
@@ -186,6 +189,9 @@ class LinuxModeTests(unittest.TestCase):
                 for unit,uid in [(commander,GPU_B),(asr,GPU_A),(diar,GPU_B)]:
                     self.assertEqual(['Environment=CUDA_VISIBLE_DEVICES='+uid],
                         [line for line in unit.splitlines() if 'CUDA_VISIBLE_DEVICES=' in line])
+                if wsl:
+                    self.assertNotIn('WantedBy=multi-user.target',asr)
+                    self.assertEqual('127.0.0.1',json.loads((root/'config/installer.json').read_text())['host'])
                 self.assertIn('runtime/turbo_asr.py',asr)
                 self.assertIn('KIENZLEDOKU_WHISPER_MODEL=/opt/kienzledoku-server/models/'+folder+'\n',asr)
                 self.assertIn(folder+'/model.bin',[entry['path'] for entry in install_server.audio_files(cfg)])

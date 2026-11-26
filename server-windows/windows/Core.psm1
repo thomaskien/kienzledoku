@@ -105,6 +105,7 @@ function Get-RequiredFiles([string]$Root, [string[]]$Models, $Config=$null) {
     }
     foreach ($file in @(Read-Json (Join-Path $Root 'audio-files.json'))) {
         if($file.path -like 'pyannote/*' -and $role -ne 'llm' -and $diar -and -not $remoteDiar){$file}
+        if($Config -and $Config.PSObject.Properties['GpuUuids'] -and $file.path -eq 'whisper/large-v3.pt'){continue}
         if($file.path -like 'whisper/*' -and $role -in @('full','asr') -and $asr -eq 'large-v3'){$file}
     }
     if($role -in @('full','asr') -and $asr -eq 'turbo-int8'){
@@ -316,11 +317,14 @@ function Get-Hardware {
     if ($smi) {
         if ($smi.PSObject.Properties['Source']) { $smiPath = $smi.Source }
         else { $smiPath = $smi.FullName }
-        $lines = @(& $smiPath '--query-gpu=index,name,memory.total,driver_version' '--format=csv,noheader,nounits' 2>$null)
+        $lines = @(& $smiPath '--query-gpu=index,uuid,name,memory.total,driver_version' '--format=csv,noheader,nounits' 2>$null)
         if ($LASTEXITCODE -eq 0) {
-            foreach ($line in $lines) {
-                $p = $line.Split(',') | ForEach-Object { $_.Trim() }
-                if ($p.Count -eq 4) { $gpu += [pscustomobject]@{ Index=[int]$p[0]; Name=$p[1]; VramMiB=[int]$p[2]; Driver=$p[3] } }
+            foreach ($row in ($lines | ConvertFrom-Csv -Header Index,Uuid,Name,VramMiB,Driver)) {
+                if(!$row.Uuid -or !$row.Name -or !$row.Driver){continue}
+                $uid=$row.Uuid.Trim()
+                if ($uid -match '^GPU-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$') {
+                    $gpu += [pscustomobject]@{ Index=[int]$row.Index; Uuid=$uid; Name=$row.Name.Trim(); VramMiB=[int]$row.VramMiB; Driver=$row.Driver.Trim() }
+                }
             }
         }
     }
@@ -329,6 +333,28 @@ function Get-Hardware {
     } | Select-Object IPAddress, InterfaceAlias)
     [pscustomobject]@{ Build=[int]$os.BuildNumber; Architecture=$env:PROCESSOR_ARCHITECTURE; RamBytes=$ram; Gpus=$gpu; Addresses=$addresses }
 }
+function Get-LocalGpuRoles($Config) {
+    $role=if($Config -and $Config.PSObject.Properties['ServerRole']){$Config.ServerRole}else{'full'}
+    if($role -in @('full','asr')){'asr'}
+    if($role -ne 'llm' -and (!$Config.PSObject.Properties['Diarization'] -or $Config.Diarization) -and
+        (!$Config.PSObject.Properties['RemoteDiarUrl'] -or !$Config.RemoteDiarUrl)){'diar'}
+    if($role -in @('full','llm','llm_diar') -and (!$Config.PSObject.Properties['RemoteLlmUrl'] -or !$Config.RemoteLlmUrl)){'llm'}
+}
+
+function Resolve-AssignedGpus($Config,$Hardware) {
+    $primary=$null
+    foreach($role in @(Get-LocalGpuRoles $Config)) {
+        $entry=$Config.GpuUuids.PSObject.Properties[$role]
+        $uuid=if($entry){[string]$entry.Value}else{''}
+        $cards=@($Hardware.Gpus | Where-Object {$_.Uuid -eq $uuid})
+        if($uuid -notmatch '^GPU-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$' -or $cards.Count -ne 1){
+            throw "Die zugeordnete GPU für $role fehlt. Bitte die Grafikkarte erneut auswählen."
+        }
+        if($null -eq $primary -or $role -eq 'llm'){$primary=$cards[0]}
+    }
+    return $primary
+}
+
 function Get-ParallelModelChoices($Catalog,[string[]]$Models,[int]$VramMiB) {
     foreach($id in $Models){
         $property=$Catalog.PSObject.Properties[$id]
@@ -337,7 +363,7 @@ function Get-ParallelModelChoices($Catalog,[string[]]$Models,[int]$VramMiB) {
         if($null -ne $model.parallel_vram_mib -and $VramMiB -ge $model.parallel_vram_mib -and $VramMiB -ge $model.serial_vram_mib){$id}
     }
 }
-function Get-ProfilePlan($Catalog, [string[]]$Models, [string]$Default, [string]$Mode, [int]$VramMiB, [int]$RamGiB, [string]$AudioCache='ram', [string]$ParallelModel='') {
+function Get-ProfilePlan($Catalog, [string[]]$Models, [string]$Default, [string]$Mode, [int]$VramMiB, [int]$RamGiB, [string]$AudioCache='ram', [string]$ParallelModel='', [switch]$AdvisoryVram) {
     if ($RamGiB -notin @(16,24,28,32)) { throw 'WSL-Speicher muss 16, 24, 28 oder 32 GiB betragen.' }
     if ($Mode -notin @('auto','serial','parallel','selected')) { throw 'Ungültige Betriebsart.' }
     if ($Models.Count -gt 0 -and $Default -notin $Models) { throw 'Standardmodell muss ausgewählt sein.' }
@@ -351,8 +377,8 @@ function Get-ProfilePlan($Catalog, [string[]]$Models, [string]$Default, [string]
         $m = $p.Value
         if($qualities.ContainsKey([string]$m.quality)){throw 'Modell-IDs im Katalog müssen eindeutig sein.'}
         $qualities[[string]$m.quality]=$true
-        if ($VramMiB -lt $m.serial_vram_mib) { throw "Zu wenig VRAM für $($m.label). Benötigt: mindestens $([math]::Ceiling($m.serial_vram_mib / 1024)) GiB." }
-        $parallel = $null -ne $m.parallel_vram_mib -and $VramMiB -ge $m.parallel_vram_mib
+        if (!$AdvisoryVram -and $VramMiB -lt $m.serial_vram_mib) { throw "Zu wenig VRAM für $($m.label). Benötigt: mindestens $([math]::Ceiling($m.serial_vram_mib / 1024)) GiB." }
+        $parallel = $AdvisoryVram -or ($null -ne $m.parallel_vram_mib -and $VramMiB -ge $m.parallel_vram_mib)
         if ($Mode -eq 'parallel' -and -not $parallel) { throw "Für $($m.label) ist auf dieser GPU kein Parallelprofil freigegeben." }
         $chosen = 'serial'; if ($Mode -eq 'parallel' -or ($Mode -eq 'auto' -and $parallel)) { $chosen = 'parallel' }
         if($Mode -eq 'selected' -and $id -eq $ParallelModel){

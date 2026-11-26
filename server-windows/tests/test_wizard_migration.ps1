@@ -19,7 +19,7 @@ $scenarios=@(
     @{Name='Legacy serial configuration';Version='1.5';Mode='serial';Default='9b-q4';Expected='';Explicit=$false;Parallel=''},
     @{Name='Explicit Q6 resident and independent Q4 default';Version='1.6';Mode='selected';Default='9b-q4';Expected='9b-q6';Explicit=$true;Parallel='9b-q6'},
     @{Name='Explicit all-serial selection';Version='1.6';Mode='selected';Default='9b-q4';Expected='';Explicit=$true;Parallel=''},
-    @{Name='Fresh installation without previous settings';Version='';Mode='';Default='9b-q4';Expected='9b-q4';Explicit=$false;Parallel='';Fresh=$true}
+    @{Name='Fresh installation without previous settings';Version='';Mode='';Default='9b-q4';Expected='';Explicit=$false;Parallel='';Fresh=$true}
 )
 $passed=0
 # Execute at the script's top level, just like Wizard.ps1. Wrapping this in a

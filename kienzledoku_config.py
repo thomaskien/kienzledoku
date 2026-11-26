@@ -10,7 +10,7 @@ import subprocess
 import sys
 import urllib.parse
 
-RECORD_VERSION = '1.8.4' if sys.platform.startswith('linux') else '1.8.3'
+RECORD_VERSION = '1.8.4' if sys.platform.startswith('linux') or sys.platform == 'win32' else '1.8.3'
 DEFAULT_COMMANDER_URL = 'http://10.0.83.140:8185'
 
 def config_dir():

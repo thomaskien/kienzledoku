@@ -2,6 +2,7 @@
 """Synthetic WAV -> ASR -> diarization -> LLM, repeated return-to-ASR checks."""
 from pathlib import Path
 import json
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -24,6 +25,16 @@ def expected_baseline(cfg):
     diar = True if mode == 'resident' else asr if mode == 'with_asr' else False if mode == 'serial' else bool(resident)
     if cfg.get('remote_diar_url') or 'diar' not in cfg.get('enabled_roles',('asr','diar','llm')):diar=False
     return {'asr':asr,'diar':diar,'llm':(('@' if cfg.get('quality_models') else '')+resident) if resident else None}
+
+def check_worker(before, current, require_loaded):
+    # INT8 workers discard model objects when parked. Legacy workers retain CT2.
+    keys = ('pid', 'model', 'compute_type') if 'compute_type' in before else ('pid', 'ct2_object_id', 'shared_object_id')
+    for key in keys:
+        assert current[key] == before[key], ('Whisper-Prozess oder Modell gewechselt', key)
+    assert current['ready'] == current['loaded']
+    if require_loaded:
+        assert current['loaded'] and current.get('ct2_loaded', True)
+
 
 def main():
     cfg=json.loads((CONFIG/'installer.json').read_text())
@@ -92,14 +103,18 @@ def main():
     except HTTPError as exc:assert exc.code==409
     else:raise AssertionError('Abschlussbestätigung fehlt.')
     samples=[];done=threading.Event()
+    devices = set((cfg.get('gpu_uuids') or {}).values()) or {str(cfg['gpu_index'])}
+    smi = shutil.which('nvidia-smi') or '/usr/lib/wsl/lib/nvidia-smi'
     def sample():
         while not done.is_set():
-            try:
-                text=subprocess.check_output(['nvidia-smi','-i',str(cfg['gpu_index']),
-                    '--query-gpu=memory.used,memory.total','--format=csv,noheader,nounits'],text=True,timeout=5)
-                used,total=[float(n.strip()) for n in text.strip().split(',')]
-                samples.append({'time':time.time(),'used_mib':used,'total_mib':total})
-            except (OSError,ValueError,subprocess.SubprocessError):pass
+            for device in devices:
+                try:
+                    raw = subprocess.check_output([smi, '-i', device, '--query-gpu=memory.used,memory.total',
+                                                   '--format=csv,noheader,nounits'], text=True, timeout=5)
+                    used,total = map(float, raw.strip().split(','))
+                    samples.append(dict(device=device, used_mib=used, total_mib=total))
+                except (OSError,ValueError,subprocess.SubprocessError):
+                    pass
             done.wait(.2)
     thread=threading.Thread(target=sample,daemon=True);thread.start()
     result={'started':time.time(),'synthetic_only':True,'profiles':profiles,'baseline_before':before,'cycles':[]}
@@ -130,18 +145,17 @@ def main():
                 assert set(document)==set(cfg.get('enabled_fields',['anamnese','befund','therapie','prozedere']))
                 assert all(isinstance(v,str) for v in document.values()) and any(document.values())
                 restored=baseline();current=worker('whisper.sock',cfg['control_dir'])
-                for key in ('pid','ct2_object_id','shared_object_id'):
-                    assert current[key]==original[key],('Whisper-Objekt wurde ersetzt',key)
-                assert current['ready']
-                if not cfg.get('asr_on_demand',False): assert current['loaded'] and current['ct2_loaded']
+                check_worker(original,current,wanted_baseline['asr'])
                 result['cycles'].append(dict(number=number+1,elapsed_s=time.monotonic()-started,
                     asr_characters=len(asr['text']),diar_segments=len(diar['segments']),
                     used_quality=response['commander']['used_quality'],
                     fallback_used=response['commander']['fallback_used'],restored=restored,
-                    worker_object_ids_preserved=True))
+                    worker_identity_preserved=True))
             print('Prüfe langen Kontext und Rückkehr zur ASR.',flush=True)
             started=time.monotonic()
-            long_text='Synthetischer Lasttest ohne klinische Angaben.\n'+('Test. '*12000)
+            context = next(p['context_per_slot'] for p in profiles['data'] if p['default'])
+            repetitions = 2800 if context == 8192 else 12000
+            long_text='Synthetischer Lasttest ohne klinische Angaben.\n'+('Test. '*repetitions)
             response=get('/v1/chat/completions',json.dumps(dict(
                 model=cfg['default_quality'],recording_finalized=True,max_tokens=256,
                 temperature=0,response_format={'type':'json_object'},
@@ -150,20 +164,26 @@ def main():
             assert response['choices'][0]['finish_reason']=='stop'
             document=json.loads(response['choices'][0]['message']['content'])
             assert set(document)==set(cfg.get('enabled_fields',['anamnese','befund','therapie','prozedere']))
-            assert response['usage']['prompt_tokens']>=20000
+            assert response['usage']['prompt_tokens'] >= (4500 if context == 8192 else 20000)
             baseline()
             current=worker('whisper.sock',cfg['control_dir'])
-            for key in ('pid','ct2_object_id','shared_object_id'):
-                assert current[key]==original[key]
+            check_worker(original,current,wanted_baseline['asr'])
             result['context_stress']=dict(input_tokens=response['usage']['prompt_tokens'],
                 output_tokens=response['usage']['completion_tokens'],elapsed_s=time.monotonic()-started,
-                asr_restored=True,worker_object_ids_preserved=True)
+                asr_restored=True,worker_identity_preserved=True)
         memory_events_after=dict(line.split() for line in (cgroup/'memory.events').read_text().splitlines())
         assert int(memory_events_after['oom'])==int(memory_events_before['oom'])
         assert int(memory_events_after['oom_kill'])==int(memory_events_before['oom_kill'])
         assert int((cgroup/'memory.swap.current').read_text())==0
-        result.update(ok=True,finished=time.time(),peak_vram_mib=max(s['used_mib'] for s in samples),
-                      minimum_free_vram_mib=min(s['total_mib']-s['used_mib'] for s in samples),
+        by_device = {}
+        for device in sorted(devices):
+            readings = [s for s in samples if s['device']==device]
+            by_device[device] = dict(samples=len(readings),peak_vram_mib=max((s['used_mib'] for s in readings),default=None),
+                                     minimum_free_vram_mib=min((s['total_mib']-s['used_mib'] for s in readings),default=None))
+        primary = (cfg.get('gpu_uuids') or {}).get('llm',str(cfg['gpu_index']))
+        result.update(ok=True,finished=time.time(),gpus=by_device,
+                      peak_vram_mib=by_device[primary]['peak_vram_mib'],
+                      minimum_free_vram_mib=by_device[primary]['minimum_free_vram_mib'],
                       samples=len(samples),sampling_interval_target_s=.2,
                       stack_cgroup_memory_peak_bytes=int((cgroup/'memory.peak').read_text()),
                       stack_cgroup_memory_max_bytes=int((cgroup/'memory.max').read_text()),

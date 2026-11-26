@@ -40,6 +40,9 @@ $p=[pscustomobject]@{Role='page'};$header=[pscustomobject]@{Role='header'};$foot
 $script:InstallerVersion=Get-InstallerVersion
 $cacheDefault='Z:\Modellarchiv\models';$installDefault='C:\Users\Test\kienzledoku Server'
 $m=$catalog.PSObject.Properties['9b-q4'].Value;$checked=$true;$y=59
+$script:VramReference=Read-Json (Join-Path $root 'linux/vram-reference.json')
+$id='9b-q4';$size=$m.files[0].bytes;$role='asr';$x=24;$script:GpuLabels=@{asr='Whisper'}
+$audioModel='large-v3';$diarBytes=9000000;$whisperBytes=30000000
 $ResultFile=''
 $savedModelOptions=Get-ModelOptions $null
 Case 'All actual wizard control calls bind their original typed parameters without extra arguments' {
@@ -63,10 +66,11 @@ Case 'Actual model checkbox and description calls bind for every catalogue model
     $modelCalls=@($calls | Where-Object {$_.Extent.Text.Contains('$m.label') -or $_.Extent.Text.Contains('$m.description')})
     Assert ($modelCalls.Count -eq 2) 'Dynamic model controls were not discovered.'
     foreach($property in $catalog.PSObject.Properties){
-        $m=$property.Value;$checked=$property.Name -eq '9b-q4'
+        $id=$property.Name;$m=$property.Value;$size=($m.files|Measure-Object bytes -Sum).Sum;$checked=$property.Name -eq '9b-q4'
         foreach($call in $modelCalls){Invoke-ControlCall $call}
         $box=$script:Captured[$script:Captured.Count-2];$description=$script:Captured[$script:Captured.Count-1]
         Assert ($box.Values.Text.StartsWith($m.label) -and $box.Values.Checked -eq $checked) ('Model checkbox changed: '+$property.Name)
+        Assert ($box.Values.Text.Contains("$($script:VramReference.$id) MiB VRAM")) 'VRAM measurement missing.'
         Assert ($description.Values.Text -ceq $m.description) ('Model description changed: '+$property.Name)
         $y+=87
     }

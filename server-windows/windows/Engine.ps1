@@ -502,10 +502,17 @@ try {
             $hw=Get-Hardware
             if($hw.Build -lt 22000 -or $hw.Architecture -ne 'AMD64'){throw 'Windows 11 x64 erforderlich.'}
             if(($hw.RamBytes/1GB)-$script:Cfg.WslRamGiB -lt 3.5){throw 'Mindestens etwa 4 GiB müssen für Windows eingeplant bleiben. Kleinere WSL-Stufe wählen.'}
-            $gpu=@($hw.Gpus | Where-Object {$_.Index -eq $script:Cfg.GpuIndex})
-            if($gpu.Count -ne 1){throw 'Ausgewählte NVIDIA-GPU fehlt. Windows-Treiber installieren.'}
+            $assigned=$null -ne $script:Cfg.PSObject.Properties['GpuUuids']
+            if($assigned){
+                $gpu=Resolve-AssignedGpus $script:Cfg $hw
+                $script:Cfg.GpuIndex=if($gpu){$gpu.Index}else{0}
+            }else{
+                $gpu=$hw.Gpus | Where-Object {$_.Index -eq $script:Cfg.GpuIndex}
+                if(!$gpu){throw 'Ausgewählte NVIDIA-GPU fehlt. Windows-Treiber installieren.'}
+            }
+            $vram=if($gpu){$gpu.VramMiB}else{0}
             $parallelModel='';if($script:Cfg.PSObject.Properties['ParallelModel']){$parallelModel=[string]$script:Cfg.ParallelModel}
-            $script:Cfg.Profiles=Get-ProfilePlan (Get-Catalog $script:Root) $script:Cfg.Models $script:Cfg.DefaultModel $script:Cfg.Mode $gpu[0].VramMiB $script:Cfg.WslRamGiB $script:Cfg.AudioCache $parallelModel
+            $script:Cfg.Profiles=Get-ProfilePlan (Get-Catalog $script:Root) $script:Cfg.Models $script:Cfg.DefaultModel $script:Cfg.Mode $vram $script:Cfg.WslRamGiB $script:Cfg.AudioCache $parallelModel -AdvisoryVram:$assigned
             if(Test-NetworkPath $script:Cfg.InstallDirectory){throw 'Die aktive WSL-Umgebung benötigt ein lokales Laufwerk.'}
             Initialize-ModelPlan
             $script:PlannedStorageProbe=$script:StorageProbe

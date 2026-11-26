@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## 1.8.4 — Windows
+
+- Whisper, Sprechertrennung und lokales Dokumentationsmodell können dieselbe oder unterschiedliche NVIDIA-GPUs unter WSL2 nutzen. Bei einer Aktualisierung übernimmt der Installer die vorhandene Zuordnung.
+- Die Modellauswahl zeigt die Dateigröße, die gemessene VRAM-Spitze und eine Schätzung für jede zugewiesene Karte im gewählten Betriebsmodus.
+
 ## 1.8.4 — Linux
 
 - Separate GPU-Auswahl für Whisper, pyannote und LLM mit dauerhafter Zuordnung per Geräte-UUID.

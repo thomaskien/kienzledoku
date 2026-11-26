@@ -105,17 +105,28 @@ $null=Label $p 'Automatisch wird nur lokal nach Dateien gesucht. Netzbestände m
 $p=$script:Pages[1]
 $null=Label $p 'Modelle auswählen' 24 18 850 32
 $script:ModelOrder=@($script:Catalog.PSObject.Properties | ForEach-Object {$_.Name})
+$referencePath=Join-Path $PSScriptRoot 'vram-reference.json'
+if(!(Test-Path -LiteralPath $referencePath)){$referencePath=Join-Path $script:Root 'linux/vram-reference.json'}
+$script:VramReference=Read-Json $referencePath
 $script:ModelChecks=@{};$y=59
 foreach($id in $script:ModelOrder){
     $m=$script:Catalog.PSObject.Properties[$id].Value
     $checked=$id -eq $script:ModelOrder[0];if($script:Previous){$checked=$id -in $script:Previous.Models}
-    $c=Check $p ($m.label+'  ·  '+[math]::Round($m.files[0].bytes/1GB,1)+' GiB') $y $checked
+    $size=($m.files|Measure-Object -Property bytes -Sum).Sum
+    $c=Check $p ($m.label+'  ·  '+[math]::Round($size/1GB,2)+' GiB Modelldateien  ·  '+$script:VramReference.$id+' MiB VRAM (gemessene Spitze)') $y $checked
     $script:ModelChecks[$id]=$c
     $null=Label $p $m.description 44 ($y+32) 820 44
     $c.Add_CheckedChanged({Update-DefaultModels;Update-ParallelModels})
     $y+=87
 }
-$null=Label $p 'Whisper large-v3 und pyannote Community-1 werden zusätzlich vorbereitet (ca. 5,8 GiB).' 24 ($y+2) 860 30
+$audioModel='large-v3'
+if($script:Previous -and $script:Previous.PSObject.Properties['AsrModel']){$audioModel=$script:Previous.AsrModel}
+$audioFiles=@(Read-Json (Join-Path $script:Root 'audio-files.json'))
+$whisperFiles=@($audioFiles|Where-Object {$_.path -like 'whisper/*' -and $_.path -ne 'whisper/large-v3.pt'})
+if($audioModel -eq 'turbo-int8'){$whisperFiles=@(Read-Json (Join-Path $script:Root 'audio-turbo-files.json'))}
+$diarBytes=($audioFiles|Where-Object {$_.path -like 'pyannote/*'}|Measure-Object bytes -Sum).Sum
+$whisperBytes=($whisperFiles|Measure-Object bytes -Sum).Sum
+$null=Label $p ('Whisper {0}: {1:N2} GiB / {2} MiB VRAM · pyannote: {3:N2} GiB / {4} MiB VRAM' -f $audioModel,($whisperBytes/1GB),$script:VramReference.$audioModel,($diarBytes/1GB),$script:VramReference.pyannote) 24 ($y+2) 860 30
 $null=Label $p 'Standardmodell für Anfragen' 24 ($y+42) 350 28
 $script:Default=Combo $p 390 ($y+39) 494
 $null=Label $p 'Hugging-Face-Read-Token (vorhandener Token ist vorbelegt)' 24 ($y+86) 850 26
@@ -137,9 +148,27 @@ $script:VerifyFiles.Add_CheckedChanged({$script:RecheckModels.Enabled=$script:Ve
 # 3: memory and GPU are separate controls with the Windows reserve visible.
 $p=$script:Pages[2]
 $null=Label $p 'Grafikkarte, Parallelmodell und WSL-Speicher' 24 18 850 34
-$null=Label $p 'NVIDIA-Grafikkarte' 24 65 300 26
-$script:Gpu=Combo $p 330 62 554
-if($script:Hardware){foreach($g in $script:Hardware.Gpus){$null=$script:Gpu.Items.Add(('{0}: {1} — {2:N1} GiB VRAM' -f $g.Index,$g.Name,($g.VramMiB/1024)))};if($script:Gpu.Items.Count){$script:Gpu.SelectedIndex=0}}
+$script:GpuLabels=[ordered]@{asr='Whisper';diar='Sprechertrennung';llm='Dokumentationsmodell'}
+$script:GpuControls=@{}
+$x=24
+foreach($role in $script:GpuLabels.Keys){
+    $null=Label $p $script:GpuLabels[$role] $x 50 275 26
+    $control=Combo $p $x 76 275
+    $control.DropDownWidth=425
+    $script:GpuControls[$role]=$control
+    if($script:Hardware){
+        foreach($card in $script:Hardware.Gpus){
+            $position=$control.Items.Add(('GPU {0}: {1} · {2} MiB' -f $card.Index,$card.Name,$card.VramMiB))
+            if($script:Previous -and $script:Previous.PSObject.Properties['GpuUuids'] -and $script:Previous.GpuUuids.PSObject.Properties[$role]){
+                if($script:Previous.GpuUuids.$role -eq $card.Uuid){$control.SelectedIndex=$position}
+            }elseif($script:Previous -and !$script:Previous.PSObject.Properties['GpuUuids'] -and $script:Previous.PSObject.Properties['GpuIndex']){
+                if($script:Previous.GpuIndex -eq $card.Index){$control.SelectedIndex=$position}
+            }elseif($script:Hardware.Gpus.Count -eq 1){$control.SelectedIndex=$position}
+        }
+    }
+    $x+=291
+}
+$script:Gpu=$script:GpuControls.llm
 $null=Label $p 'WSL-RAM-Obergrenze' 24 117 300 26
 $script:Ram=Combo $p 330 114 554
 foreach($entry in @('16 GiB — Parallelbetrieb / serieller Sparbetrieb','24 GiB — Empfehlung seriell 9B Q4','28 GiB — seriell 9B Q6 / Gemma 12B Q8','32 GiB — seriell Qwen 27B / Gemma 26B Q4')){$null=$script:Ram.Items.Add($entry)}
@@ -149,7 +178,7 @@ $null=Label $p 'Das Limit gilt benutzerweit für WSL2. Bestehende .wslconfig-Ein
 $null=Label $p 'Parallel vorgehaltenes Modell' 24 277 300 26
 $script:Parallel=Combo $p 330 274 554
 $script:ParallelIds=@('')
-$null=Label $p 'Dieses LLM bleibt gemeinsam mit Whisper und pyannote geladen. Alle weiteren ausgewählten Modelle werden seriell ausgeführt. Die Liste enthält nur Modelle mit passendem Parallelprofil für die gewählte GPU.' 24 314 860 54
+$null=Label $p 'Dieses LLM bleibt gemeinsam mit Whisper und pyannote geladen. Alle weiteren ausgewählten Modelle werden seriell ausgeführt. Prüfen Sie den VRAM-Bedarf der Modelle für die jeweils gewählte GPU.' 24 314 860 54
 $script:DiskCache=Check $p 'Zusätzlicher Sparmodus: Whisper/CT2 bei Modellwechsel auch von SSD nachladen' 375
 $null=Label $p 'Normal: Audio bleibt im RAM; bei wenig RAM wird der LLM-Dateicache verworfen. Für 27B unter 24 GiB WSL ist der zusätzliche Whisper-Sparmodus erforderlich.' 44 410 820 54
 $null=Label $p '32k Kontext, ein LLM-Slot. Parallel bedeutet gleichzeitig geladen. Nach einer seriellen Verarbeitung wird das hier gewählte Parallelmodell wieder geladen. Das Standardmodell für Anfragen wird separat ausgewählt.' 24 480 860 62
@@ -205,9 +234,8 @@ function Update-ParallelModels([string]$Preferred='__keep__') {
     if($Preferred -eq '__keep__'){$Preferred=Selected-ParallelModel}
     $script:Parallel.Items.Clear();$script:ParallelIds=@('')
     $null=$script:Parallel.Items.Add('Keines — alle LLMs seriell')
-    if($script:Hardware -and $script:Gpu.SelectedIndex -ge 0){
-        $g=$script:Hardware.Gpus[$script:Gpu.SelectedIndex]
-        foreach($id in @(Get-ParallelModelChoices $script:Catalog @(Selected-Models) $g.VramMiB)){
+    if($script:Hardware){
+        foreach($id in @(Selected-Models)){
             $script:ParallelIds+=,$id
             $null=$script:Parallel.Items.Add($script:Catalog.PSObject.Properties[$id].Value.label+' ('+$id+')')
         }
@@ -242,8 +270,8 @@ function Update-Reserve {
     $script:Reserve.ForeColor=[Drawing.Color]::DarkGreen;if($remaining -lt 4){$script:Reserve.ForeColor=[Drawing.Color]::Firebrick}
 }
 function Build-Config {
-    $models=@(Selected-Models);if(-not $models.Count){Stop-WizardInput 'Mindestens ein Modell auswählen.' 1 $script:ModelChecks[$script:ModelOrder[0]]}
-    if(-not ([string]$script:HfToken.Text).Trim()){Stop-WizardInput 'Hugging-Face-Token eingeben.' 1 $script:HfToken}
+    $models=@(Selected-Models);if(-not $models.Count -and $script:DownloadRadio.Checked){Stop-WizardInput 'Mindestens ein Modell auswählen.' 1 $script:ModelChecks[$script:ModelOrder[0]]}
+    if(-not ([string]$script:HfToken.Text).Trim() -and (!$script:Previous -or 'diar' -in @(Get-LocalGpuRoles $script:Previous))){Stop-WizardInput 'Hugging-Face-Token eingeben.' 1 $script:HfToken}
     $cache=([string]$script:Cache.Text).Trim()
     if(-not $cache -or -not [IO.Path]::IsPathRooted($cache)){Stop-WizardInput 'Bitte einen vollständigen Pfad für das Modellarchiv eingeben.' 0 $script:Cache}
     try{$cache=[IO.Path]::GetFullPath($cache)}catch{Stop-WizardInput 'Bitte den Pfad für das Modellarchiv prüfen.' 0 $script:Cache}
@@ -263,13 +291,27 @@ function Build-Config {
         ForceModelVerification=($script:VerifyFiles.Checked -and $script:RecheckModels.Checked)}
     if($script:InstallRadio.Checked){
         if(-not $script:Hardware -or $script:Hardware.Build -lt 22000 -or $script:Hardware.Architecture -ne 'AMD64'){throw 'Windows 11 x64 mit funktionsfähigem NVIDIA-Treiber erforderlich.'}
-        if($script:Gpu.SelectedIndex -lt 0){Stop-WizardInput 'NVIDIA-GPU fehlt. Windows-Treiber installieren; Downloadmodus bleibt verfügbar.' 2 $script:Gpu}
-        $g=$script:Hardware.Gpus[$script:Gpu.SelectedIndex];$cfg.GpuIndex=$g.Index
+        foreach($key in @('ServerRole','AsrModel','Diarization','RemoteDiarUrl','RemoteDiarTokenFile','CommanderTokenFile')){
+            if($script:Previous -and $script:Previous.PSObject.Properties[$key]){$cfg[$key]=$script:Previous.$key}
+        }
+        if($script:CommanderOptions){foreach($property in $script:CommanderOptions.PSObject.Properties){$cfg[$property.Name]=$property.Value}}
+        $roles=@(Get-LocalGpuRoles ([pscustomobject]$cfg))
+        if('llm' -notin $roles){$cfg.Models=@();$cfg.DefaultModel='';$cfg.ParallelModel=''}
+        elseif(!$models.Count){Stop-WizardInput 'Mindestens ein Dokumentationsmodell auswählen.' 1 $script:ModelChecks[$script:ModelOrder[0]]}
+        $assigned=[ordered]@{}
+        foreach($role in $roles){
+            $control=$script:GpuControls[$role]
+            if($control.SelectedIndex -lt 0){Stop-WizardInput ('Grafikkarte für '+$script:GpuLabels[$role]+' auswählen.') 2 $control}
+            $assigned[$role]=$script:Hardware.Gpus[$control.SelectedIndex].Uuid
+        }
+        $cfg.GpuUuids=[pscustomobject]$assigned
+        $primary=Resolve-AssignedGpus ([pscustomobject]$cfg) $script:Hardware
+        $vram=0
+        if($primary){$cfg.GpuIndex=$primary.Index;$vram=$primary.VramMiB}
         if(($script:Hardware.RamBytes/1GB)-$cfg.WslRamGiB -lt 3.5){Stop-WizardInput 'Etwa 4 GiB Reserve für Windows erforderlich. Kleinere WSL-Stufe auswählen.' 2 $script:Ram}
         if(Test-NetworkPath $cfg.InstallDirectory){Stop-WizardInput 'Aktive WSL-Umgebung auf einem lokalen Laufwerk installieren. Netzlaufwerke sind als Modellquelle erlaubt.' 2 $script:InstallPath}
-        $cfg.Profiles=Get-ProfilePlan $script:Catalog $models $cfg.DefaultModel $cfg.Mode $g.VramMiB $cfg.WslRamGiB $audio $cfg.ParallelModel
+        $cfg.Profiles=Get-ProfilePlan $script:Catalog $cfg.Models $cfg.DefaultModel $cfg.Mode $vram $cfg.WslRamGiB $audio $cfg.ParallelModel -AdvisoryVram
     }
-    if($script:CommanderOptions){foreach($property in $script:CommanderOptions.PSObject.Properties){$cfg[$property.Name]=$property.Value}}
     return $cfg
 }
 function Show-Page([int]$Index){
@@ -289,12 +331,11 @@ $script:Next.Add_Click({
         switch($script:Page) {
             0 { Refresh-Inventory; Show-Page 1 }
             1 {
-                if(-not @(Selected-Models).Count){Stop-WizardInput 'Mindestens ein Modell auswählen.' 1 $script:ModelChecks[$script:ModelOrder[0]]}
+                if(-not @(Selected-Models).Count -and $script:DownloadRadio.Checked){Stop-WizardInput 'Mindestens ein Modell auswählen.' 1 $script:ModelChecks[$script:ModelOrder[0]]}
                 if($script:DownloadRadio.Checked){$script:Cfg=Build-Config; Prepare-Summary; Show-Page 4}
                 else{Update-Reserve; Show-Page 2}
             }
             2 {
-                if($script:Gpu.SelectedIndex -lt 0){Stop-WizardInput 'NVIDIA-Treiber/GPU fehlt.' 2 $script:Gpu}
                 Show-Page 3
             }
             3 {
@@ -336,10 +377,14 @@ $script:Cancel.Add_Click({if($script:Busy -and $script:CanCancelAdminRetry){Requ
 $script:Form.Add_FormClosing({param($sender,$eventArgs)if($script:Busy){$eventArgs.Cancel=$true;if($script:CanCancelAdminRetry){Request-AdminRetryCancellation}else{[Windows.Forms.MessageBox]::Show('Der Vorgang läuft. Warten Sie auf das Ergebnis. Zwischen wiederholten Administratorabfragen können Sie mit Abbrechen beenden.','Vorgang läuft')|Out-Null}}})
 function Prepare-Summary {
     $cfg=$script:Cfg;$action='Server installieren';if($script:DownloadRadio.Checked){$action='Nur Modelle herunterladen'}
-    $text="$action`r`n`r`nModelle: $($cfg.Models -join ', ')`r`nStandardmodell für Anfragen: $($cfg.DefaultModel)`r`nModellarchiv: $($cfg.CacheDirectory)`r`nWeitere Quellen: $($cfg.Sources -join '; ')`r`nWhisper und pyannote: enthalten`r`nPrüfsummenprüfung der Modelle: $($cfg.VerifyModelFiles)`r`n"
+    $text="$action`r`n`r`nModelle: $($cfg.Models -join ', ')`r`nStandardmodell für Anfragen: $($cfg.DefaultModel)`r`nModellarchiv: $($cfg.CacheDirectory)`r`nWeitere Quellen: $($cfg.Sources -join '; ')`r`nPrüfsummenprüfung der Modelle: $($cfg.VerifyModelFiles)`r`n"
     if($script:InstallRadio.Checked){
         $parallelLabel='Keines — alle LLMs seriell';if($cfg.ParallelModel){$parallelLabel=$script:Catalog.PSObject.Properties[$cfg.ParallelModel].Value.label}
         $text+="`r`nParallel vorgehalten: $parallelLabel`r`nInstallation: $($cfg.InstallDirectory)`r`nWSL-RAM-Obergrenze: $($cfg.WslRamGiB) GiB`r`nAudiocache: $($cfg.AudioCache)`r`n"
+        foreach($role in $cfg.GpuUuids.PSObject.Properties){
+            $card=$script:Hardware.Gpus|Where-Object {$_.Uuid -eq $role.Value}
+            $text+=('{0}: GPU {1} · {2} ({3} MiB VRAM)' -f $script:GpuLabels[$role.Name],$card.Index,$card.Name,$card.VramMiB)+"`r`n"
+        }
         foreach($id in $cfg.Models){$text+="$id : $($cfg.Profiles[$id].Mode)`r`n"}
         $text+="`r`nErreichbarkeit: localhost";if($cfg.NetworkMode -eq 'lan'){$text+=' und '+$cfg.NetworkAddress}
         $text+="`r`nPort: 8185`r`nAutostart nach Anmeldung: $($cfg.Autostart)`r`nAm Ende eingeschaltet: $($cfg.StartAfterInstall)`r`nSynthetische Serverprüfung: $($cfg.Verify)`r`nZwischenkopien nach Erfolg bereinigen: $($cfg.CleanupModelStaging)`r`n`r`nDie eigene WSL-Instanz heißt kienzledoku-server. WSL-Aktivierung kann einen Neustart erfordern. Erforderliche Administratorrechte werden separat angefordert. Bestehende Clientinstallationen werden nicht verändert."
@@ -420,9 +465,8 @@ if($script:Previous){
     $script:DiskCache.Checked=$script:Previous.AudioCache -eq 'disk';$script:Autostart.Checked=$script:Previous.Autostart;$script:StartAfter.Checked=$script:Previous.StartAfterInstall;$script:Verify.Checked=$script:Previous.Verify
     if($script:Previous.NetworkMode -eq 'lan'){$script:Lan.Checked=$true;foreach($entry in $script:Address.Items){if($entry.StartsWith($script:Previous.NetworkAddress+' — ')){$script:Address.SelectedItem=$entry;break}}}
 }
-$preferred=[string]$script:Default.SelectedItem
+$preferred=''
 if($script:Previous){
-    $preferred=''
     if($script:Previous.PSObject.Properties['ParallelModel']){$preferred=[string]$script:Previous.ParallelModel}
     elseif($script:Previous.Mode -ne 'serial'){
         $previousDefaultModelId=[string]$script:Previous.DefaultModel

@@ -7,7 +7,7 @@ from unittest.mock import patch
 from installer import windows_core as w
 import kienzledoku_config as c
 with tempfile.TemporaryDirectory() as d, patch.dict(os.environ,LOCALAPPDATA=d,HF_TOKEN='hf_synthetic',HF_HOME=d), patch.object(c,'load',return_value=c.defaults()), patch.object(c,'read_commander_token',return_value=''):
- hw=w.hardware(dict(previous={},hardware=dict(Build=26100,Architecture='AMD64',RamBytes=64*2**30,Gpus=[dict(Index=0,Name='RTX 3090',VramMiB=24576)],Addresses=[dict(IPAddress='10.0.83.50')])) )
+ hw=w.hardware(dict(previous={},hardware=dict(Build=26100,Architecture='AMD64',RamBytes=64*2**30,Gpus=[dict(Index=0,Uuid='GPU-00000000-0000-0000-0000-000000000001',Name='RTX 3090',VramMiB=4096),dict(Index=1,Uuid='GPU-00000000-0000-0000-0000-000000000002',Name='RTX 3090',VramMiB=24576)],Addresses=[dict(IPAddress='10.0.83.50')])) )
  b=w.bootstrap(hw);b['csrf']='synthetic';b['production_key']=True;b['prompt_encoding_repaired']=True
  b['defaults'].update(cache_directory='C:\\\\Models',install_directory='C:\\\\Programs\\\\kienzledoku Server')
  print(json.dumps(b))
@@ -50,8 +50,24 @@ assert.equal(fixture.status,0,fixture.stderr);const bootstrap=JSON.parse(fixture
  await page.reload();await page.locator('#loading').waitFor({state:'detached'});await page.locator('input[name=mode][value=combined]').check();
  await page.locator('#next').click();await page.locator('input[name=network][value=lan]').check();
  await page.locator('#next').click();
+ assert.match(await page.locator('#model-list').innerText(),/GiB Modelldateien.*MiB VRAM/);
+ await page.locator('#next').click();assert.match(await page.locator('#footer-status').innerText(),/Whisper/);
+ await page.locator('#gpu-asr').selectOption('GPU-00000000-0000-0000-0000-000000000001');
+ await page.locator('#gpu-diar').selectOption('GPU-00000000-0000-0000-0000-000000000001');
+ await page.locator('#gpu-llm').selectOption('GPU-00000000-0000-0000-0000-000000000002');
+ const estimates = page.locator('#gpu-estimate');
+ assert.match(await estimates.innerText(),/GPU 0.*GPU 1/s);
+ await page.locator('#asr_model').selectOption('large-v3');
+ await page.locator('#diarization_mode').selectOption('with_asr');
+ assert.match(await estimates.locator('.error').innerText(),/GPU 0.*5\.160 von 4\.096/);
+ await page.locator('#gpu-diar').selectOption('GPU-00000000-0000-0000-0000-000000000002');
+ assert.equal(await estimates.locator('.error').count(),0);
+ await page.locator('#remote_diar_url').fill('http://remote:8185');
+ assert.equal(await page.locator('#gpu-diar').isVisible(),false);
+ await page.locator('#remote_diar_url').fill('');
+ await page.locator('#gpu-diar').selectOption('GPU-00000000-0000-0000-0000-000000000001');
  for(const id of ['gemma12-q8','27b-q4'])await page.locator('#model-list input[value="'+id+'"]').check();
- await page.locator('input[name=memory_mode][value=parallel]').check();assert.equal(await page.locator('#parallel_model').inputValue(),'gemma12-q8');
+ await page.locator('input[name=memory_mode][value=parallel]').check();await page.locator('#parallel_model').selectOption('gemma12-q8');
  await page.locator('#default_model').selectOption('gemma12-q8');await page.locator('#diarization_mode').selectOption('with_asr');
  assert.equal(await page.locator('#hf_token').inputValue(),'hf_synthetic');
  await page.locator('#windows-advanced summary').click();await page.locator('#wsl_ram_gib').selectOption('28');
@@ -60,7 +76,7 @@ assert.equal(fixture.status,0,fixture.stderr);const bootstrap=JSON.parse(fixture
  await page.locator('#prompt').fill('Vorläufige Änderung');await page.locator('#reset-prompt').click();assert.equal(await page.locator('#prompt').inputValue(),bootstrap.default_prompt);assert((await page.locator('#prompt').inputValue()).includes('ausschließlich'));
  await page.locator('#prompt').fill('Äußere Befunde: Übelkeit, Größe – vollständig dokumentieren.');await page.locator('#field-list input[value=ekg]').check();
  await page.locator('#next').click();
- assert.equal(sent.mode,'combined');assert.equal(sent.parallel_model,'gemma12-q8');assert.equal(sent.default_model,'gemma12-q8');assert.equal(sent.wsl_ram_gib,28);assert.equal(sent.diarization_mode,'with_asr');assert.equal(sent.quality_models.sehr_gruendlich,'27b-q4');assert.equal(sent.prompt,'Äußere Befunde: Übelkeit, Größe – vollständig dokumentieren.');assert(sent.fields.includes('ekg'));
+ assert.deepEqual(sent.gpu_uuids,{asr:'GPU-00000000-0000-0000-0000-000000000001',diar:'GPU-00000000-0000-0000-0000-000000000001',llm:'GPU-00000000-0000-0000-0000-000000000002'});assert.equal(sent.mode,'combined');assert.equal(sent.parallel_model,'gemma12-q8');assert.equal(sent.default_model,'gemma12-q8');assert.equal(sent.wsl_ram_gib,28);assert.equal(sent.diarization_mode,'with_asr');assert.equal(sent.quality_models.sehr_gruendlich,'27b-q4');assert.equal(sent.prompt,'Äußere Befunde: Übelkeit, Größe – vollständig dokumentieren.');assert(sent.fields.includes('ekg'));
  fail=true;await page.locator('#next').click();await page.locator('#retry-install').waitFor({state:'visible'});assert.match(await page.locator('#install-error').textContent(),/Update-Konflikt/);
  const diagnosticCopy=page.locator('[data-copy-target="install-details"]');
  assert(await diagnosticCopy.isVisible());

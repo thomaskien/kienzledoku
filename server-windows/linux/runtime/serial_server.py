@@ -5,6 +5,7 @@ import argparse
 import ipaddress
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -226,7 +227,7 @@ def main():
         # Resolve the current index for telemetry. CUDA assignment always uses the UUID.
         device = next(uuids[role] for role in ('llm','asr','diar') if role in uuids)
         config['gpu_index'] = int(subprocess.check_output(
-            ['nvidia-smi','-i',device,'--query-gpu=index','--format=csv,noheader,nounits'],text=True).strip())
+            [shutil.which('nvidia-smi') or '/usr/lib/wsl/lib/nvidia-smi','-i',device,'--query-gpu=index','--format=csv,noheader,nounits'],text=True).strip())
     settings=SerialSettings(**config).validate()
     if args.check_config:
         print(json.dumps({'default':settings.default,'allowed':settings.allowed,

@@ -24,9 +24,20 @@ function New-WizardServerConfig($InputConfig,$Previous,$Hardware,[string]$State,
     $cfg.CommanderTokenFile=Join-Path $State 'installer-commander.token'
     $cfg.EnabledFields=@($ui.fields);$cfg.QualityModels=$ui.quality_models;$cfg.PromptText=[string]$ui.prompt
     $cfg.AdminRetryId=[guid]::NewGuid().ToString('N')
-    $gpu=@($Hardware.Gpus|Where-Object{$_.Index -eq $cfg.GpuIndex})
-    if($gpu.Count -ne 1){throw 'Ausgewählte NVIDIA-GPU fehlt.'}
-    $cfg.Profiles=Get-ProfilePlan $Catalog $cfg.Models $cfg.DefaultModel $cfg.Mode $gpu[0].VramMiB $cfg.WslRamGiB $cfg.AudioCache $cfg.ParallelModel
+    $assigned=$null -ne $ui.PSObject.Properties['gpu_uuids']
+    if($assigned){
+        $mapping=[ordered]@{}
+        foreach($role in @(Get-LocalGpuRoles ([pscustomobject]$cfg))){$property=$ui.gpu_uuids.PSObject.Properties[$role];$mapping[$role]=if($property){[string]$property.Value}else{''}}
+        $cfg.GpuUuids=[pscustomobject]$mapping
+        $gpu=Resolve-AssignedGpus ([pscustomobject]$cfg) $Hardware
+        $cfg.GpuIndex=if($gpu){$gpu.Index}else{0}
+    }else{
+        $cfg.Remove('GpuUuids')
+        $gpu=$Hardware.Gpus|Where-Object{$_.Index -eq $cfg.GpuIndex}
+        if(!$gpu){throw 'Ausgewählte NVIDIA-GPU fehlt.'}
+    }
+    $vram=if($gpu){$gpu.VramMiB}else{0}
+    $cfg.Profiles=Get-ProfilePlan $Catalog $cfg.Models $cfg.DefaultModel $cfg.Mode $vram $cfg.WslRamGiB $cfg.AudioCache $cfg.ParallelModel -AdvisoryVram:$assigned
     return [pscustomobject]$cfg
 }
 Export-ModuleMember -Function New-WizardServerConfig

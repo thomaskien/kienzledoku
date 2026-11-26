@@ -79,7 +79,7 @@ def check_assignments(cfg):
         return
     assignments = cfg['GpuUuids']
     expected = {role for role in enabled_roles(cfg) if local_role(cfg, role)}
-    if ('NativeBind' not in cfg or not isinstance(assignments, dict) or
+    if (not isinstance(assignments, dict) or
             set(assignments) != expected or not all(valid_uuid(uid) for uid in assignments.values())):
         raise ValueError('Ungültige GPU-Zuordnung für lokale Komponenten.')
 
@@ -88,7 +88,13 @@ def selected_hardware(cfg):
     check_assignments(cfg)
     if 'GpuUuids' not in cfg:
         return hardware(cfg['GpuIndex'])
-    devices = {uid: hardware(uid) for uid in set(cfg['GpuUuids'].values())}
+    devices = {}
+    for role, uid in cfg['GpuUuids'].items():
+        if uid not in devices:
+            try:
+                devices[uid] = hardware(uid)
+            except (OSError, subprocess.CalledProcessError) as exc:
+                raise ValueError(f'Die NVIDIA-GPU für {role} ({uid}) ist im Server nicht erreichbar. Treiber und GPU-Zuordnung prüfen.') from exc
     if devices:
         return devices[primary_gpu(cfg)]
     return dict(vram_mib=0, ram_bytes=host_ram())
@@ -435,14 +441,16 @@ def main():
     STATE.mkdir(parents=True,exist_ok=True)
     with (STATE/'install.lock').open('w') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        hw=hardware(cfg['GpuIndex']);validate_config(cfg,hw['vram_mib']);check_memory(cfg,hw)
+        hw=selected_hardware(cfg);validate_config(cfg,hw['vram_mib']);check_memory(cfg,hw)
         subprocess.run(['systemctl','stop',*UNITS],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         VERIFICATIONS=VerificationCache(STATE/'model-verifications.json',
             force=cfg.get('ForceModelVerification',False) and not cfg.get('ModelPreflightVerified',False),
             enabled=cfg.get('VerifyModelFiles',True))
         steps=[('Systempakete und CUDA-Toolkit',prepare_host,()),('Modelle übernehmen',import_models,(cfg,)),
-               ('Whisper und pyannote vorbereiten',install_audio,()),('llama.cpp bereitstellen und kompilieren',build_llama,(hw,)),
-               ('Server konfigurieren',configure,(cfg,hw))]
+               ('Whisper und pyannote vorbereiten',install_audio,(cfg,))]
+        if local_role(cfg,'llm'):
+            steps.append(('llama.cpp bereitstellen und kompilieren',build_llama,(hw,)))
+        steps.append(('Server konfigurieren',configure,(cfg,hw)))
         for name,action,arguments in steps:
             CURRENT_STEP=name
             save('progress.json',{'state':'installing','version':VERSION,'step':name})

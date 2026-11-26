@@ -21,9 +21,14 @@ ROOT = Path(__file__).resolve().parents[1]
 PAYLOAD = ROOT.parent if (ROOT.parent/'server/models.json').exists() else ROOT
 SERVER = PAYLOAD/'server' if (PAYLOAD/'server').exists() else ROOT/'server-windows'
 BRIDGE = PAYLOAD/'WizardBridge.ps1' if (PAYLOAD/'WizardBridge.ps1').exists() else ROOT/'windows/WizardBridge.ps1'
-VERSION = '1.8.3'
-from installer.options import SERVER_ROLES, ASR_MODELS, local_role
+VERSION = '1.8.4'
+from installer.options import SERVER_ROLES, ASR_MODELS, local_role, roles
 CATALOG = json.loads((SERVER/'models.json').read_text(encoding='utf-8-sig'))
+GPU_ROLES = {'asr': 'Whisper', 'diar': 'Sprechertrennung', 'llm': 'Dokumentationsmodell'}
+reference = SERVER/'windows/vram-reference.json'
+if not reference.is_file():
+    reference = SERVER/'linux/vram-reference.json'
+PEAK_MIB = json.loads(reference.read_text())
 GRADES = dict(basis='Basis', gruendlich='Gründlich', sehr_gruendlich='Sehr gründlich')
 SECRETS = ('commander_token', 'server_token', 'remote_llm_token', 'remote_diar_token', 'hf_token')
 DOCS = 'https://github.com/thomaskien/kienzledoku#t2med-einrichten-und-verwenden'
@@ -91,6 +96,26 @@ def restored_prompt(previous):
     return previous
 
 
+def gpu_defaults(old, cards):
+    if 'GpuUuids' in old:
+        saved = old['GpuUuids'] or {}
+        return {role: saved.get(role, '') if role in saved else
+                (cards[0]['Uuid'] if len(cards) == 1 else '') for role in GPU_ROLES}
+    if 'GpuIndex' in old:
+        uid = next((g['Uuid'] for g in cards if g['Index'] == old['GpuIndex']), '')
+    else:
+        uid = cards[0]['Uuid'] if len(cards) == 1 else ''
+    return dict.fromkeys(GPU_ROLES, uid)
+
+
+def audio_sizes():
+    entries = read_json(SERVER/'audio-files.json')
+    turbo = read_json(SERVER/'audio-turbo-files.json')
+    return {'large-v3': sum(f['bytes'] for f in entries if f['path'].startswith('whisper/') and f['path'] != 'whisper/large-v3.pt'),
+            'turbo-int8': sum(f['bytes'] for f in turbo),
+            'pyannote': sum(f['bytes'] for f in entries if f['path'].startswith('pyannote/'))}
+
+
 def defaults(hw, support):
     old = hw.get('info', {}).get('previous') or {}
     cc = client.load()
@@ -108,7 +133,7 @@ def defaults(hw, support):
                asr_on_demand=old.get('AsrOnDemand',True), diarization=old.get('Diarization',True), hf_token='',
                fields=old.get('EnabledFields',list(DEFAULT_DOCUMENT_FIELDS)), prompt=restored_prompt(old.get('PromptText')),
                wsl_ram_gib=old.get('WslRamGiB', next((n for n in (32,28,24,16) if hw['ram_gib']-n >= 3.5),16)),
-               gpu_index=hw['gpu_index'], cache_directory=old.get('CacheDirectory',str(Path.home()/'Downloads/kienzledoku-modelle')),
+               gpu_index=hw['gpu_index'], gpu_uuids=gpu_defaults(old, hw['gpus']), cache_directory=old.get('CacheDirectory',str(Path.home()/'Downloads/kienzledoku-modelle')),
                install_directory=old.get('InstallDirectory',str(Path(os.environ.get('LOCALAPPDATA',''))/'Programs/kienzledoku Server')),
                sources='\n'.join(old.get('Sources',[])), audio_cache=old.get('AudioCache','ram'),
                autostart=old.get('Autostart',False), verify=old.get('Verify',True), verify_models=old.get('VerifyModelFiles',True),
@@ -135,15 +160,16 @@ def bootstrap(hw=None, support=None):
     cfg = defaults(hw, support)
     models = []
     for mid, m in CATALOG.items():
-        supported = hw['server_supported'] and hw['vram_mib'] >= m['serial_vram_mib']
+        supported = hw['server_supported']
         models.append(dict(id=mid,label=m['label'],quality=m['grade'],bytes=sum(f['bytes'] for f in m['files']),
                            min_ram_gib=m.get('recommended_wsl_gib',16)+4, supported=supported,
-                           serial_vram_mib=m['serial_vram_mib'],parallel_vram_mib=m['parallel_vram_mib'],
-                           parallel_supported=bool(m['parallel_vram_mib'] and hw['vram_mib']>=m['parallel_vram_mib']),
-                           reason='Benötigt Windows 11, NVIDIA und mindestens %.0f GB VRAM.' % (m['serial_vram_mib']/1024)))
+                           peak_mib=PEAK_MIB[mid], context=m['profile']['context'],
+                           parallel_supported=supported,
+                           reason='Die Voraussetzungen für den lokalen Server fehlen.'))
     public_hw = {k:v for k,v in hw.items() if k!='info'}
     return dict(version=VERSION,platform='windows',hardware=public_hw,models=models,defaults=cfg,
                 production_key=production_build(ROOT),docs_url=DOCS,
+                audio_models={key: dict(bytes=size, peak_mib=PEAK_MIB[key]) for key,size in audio_sizes().items()},
                 fields=[dict(id=f,label=DOCUMENT_LABELS[f],default=f in DEFAULT_DOCUMENT_FIELDS) for f in DOCUMENT_FIELDS],
                 default_prompt=standard_prompt(),
                 prompt_encoding_repaired=bool((hw.get('info',{}).get('previous') or {}).get('PromptText') and
@@ -166,27 +192,26 @@ def validate(cfg, hw):
     if not isinstance(cfg['prompt'],str) or not cfg['prompt'].strip() or len(cfg['prompt'])>65536: raise ValueError('Prompt fehlt oder ist zu lang.')
     if cfg['mode']=='client': return cfg
     if not hw['server_supported']: raise ValueError('Lokaler Server benötigt Windows 11 x64, NVIDIA ab 4 GB VRAM und mindestens 20 GB RAM. Nur Client benötigt dies nicht.')
-    gpu=next((g for g in hw['gpus'] if g['Index']==cfg['gpu_index']),None)
-    if not gpu: raise ValueError('NVIDIA-GPU auswählen.')
+    if not roles(cfg): raise ValueError('Mindestens einen Serverdienst auswählen.')
+    assignments = cfg['gpu_uuids']
+    if not isinstance(assignments, dict) or set(assignments) - GPU_ROLES.keys():
+        raise ValueError('Ungültige GPU-Zuordnung.')
+    for role,label in GPU_ROLES.items():
+        if local_role(cfg,role) and not any(g['Uuid'] == assignments.get(role) for g in hw['gpus']):
+            raise ValueError(f'Bitte eine vorhandene NVIDIA-Grafikkarte für {label} auswählen.')
     if cfg['wsl_ram_gib'] not in (16,24,28,32) or hw['ram_gib']-cfg['wsl_ram_gib']<3.5: raise ValueError('Mindestens 4 GB RAM für Windows freihalten.')
     models=cfg['selected_models']
     if not isinstance(models,list) or (local_role(cfg,'llm') and not models) or len(set(models))!=len(models) or any(m not in CATALOG for m in models): raise ValueError('Mindestens ein gültiges Modell auswählen.')
-    for mid in models:
+    for mid in (models if local_role(cfg,'llm') else []):
         m=CATALOG[mid]
-        if gpu['VramMiB']<m['serial_vram_mib']: raise ValueError(m['label']+': zu wenig VRAM.')
         if cfg['wsl_ram_gib']<m.get('ram_audio_min_wsl_gib',0) and cfg['audio_cache']!='disk': raise ValueError(m['label']+': Whisper-SSD-Sparmodus oder mehr WSL-RAM erforderlich.')
     mapping=cfg['quality_models']
     if not isinstance(mapping,dict) or (local_role(cfg,'llm') and not mapping): raise ValueError('Aktive Qualitätsstufe auswählen.')
     for grade,mid in mapping.items():
         if grade not in GRADES or mid not in models or CATALOG[mid]['grade']!=grade: raise ValueError('Ungültige Modellzuordnung.')
     if local_role(cfg,'llm') and cfg['default_model'] not in mapping.values(): raise ValueError('Standardmodell muss einer aktiven Qualitätsstufe zugeordnet sein.')
-    if cfg['memory_mode']=='parallel':
-        mid=cfg['parallel_model']
-        if mid not in models or not CATALOG[mid]['parallel_vram_mib'] or gpu['VramMiB']<CATALOG[mid]['parallel_vram_mib']: raise ValueError('Für diese GPU freigegebenes Parallelmodell auswählen.')
-    if gpu['VramMiB']<7936:
-        if cfg['memory_mode']!='serial' or not cfg['asr_on_demand'] or cfg['diarization_mode']!='serial':
-            raise ValueError('Unter 8 GB VRAM verschärft seriell und serielle Sprechertrennung wählen.')
-        if local_role(cfg,'asr') and cfg['asr_model']!='turbo-int8': raise ValueError('Für diese GPU Whisper Turbo 8 Bit auswählen.')
+    if local_role(cfg,'llm') and cfg['memory_mode']=='parallel' and cfg['parallel_model'] not in models:
+        raise ValueError('Ein zur Installation ausgewähltes Parallelmodell angeben.')
     if cfg['network']=='lan' and cfg['listen_host'] not in hw['lan_addresses']: raise ValueError('Eine vorhandene LAN-IP auswählen.')
     for key in ('cache_directory','install_directory'):
         import ntpath
@@ -199,18 +224,29 @@ def plan(cfg, hw=None):
     hw = hw or hardware(inspect_system()); validate(cfg,hw)
     lines=[]
     if cfg['mode']!='server': lines += ['Record und Connect installieren; vorhandene VAD-/Pegelwerte bleiben erhalten.', 'Commander: '+('http://127.0.0.1:8185' if cfg['mode']=='combined' else cfg['commander_url']), 'T2med: '+cfg['t2med_url']]
+    download = 0
     if cfg['mode']!='client':
-        lines+=['Commander und KI-Dienste in der eigenen Kienzledoku-WSL-Umgebung installieren.',
-                'WSL-RAM: %s GB; Netzwerk: %s' % (cfg['wsl_ram_gib'],cfg['network']),
-                'LLM: '+('seriell' if cfg['memory_mode']=='serial' else 'parallel: '+CATALOG[cfg['parallel_model']]['label']),
-                'Whisper: '+('erst beim ersten Audioblock' if cfg['asr_on_demand'] else 'beim Start laden'),
-                'Sprechertrennung: '+dict(resident='immer geladen',with_asr='zusammen mit Whisper',serial='seriell')[cfg['diarization_mode']],
-                'Commander-Token: '+('aktiviert' if cfg['auth_enabled'] else 'ausgeschaltet')]
-        lines += [GRADES[g]+': '+CATALOG[m]['label'] for g,m in cfg['quality_models'].items()]
-        if cfg['remote_llm_url']: lines+=['LLM über anderen Commander: '+cfg['remote_llm_url']]
-        if cfg['remote_diar_url']: lines+=['Sprechertrennung über '+cfg['remote_diar_url']]
-        if local_role(cfg,'asr'):lines+=['Whisper-Modell: '+cfg['asr_model']]
-    return dict(summary=lines,download_bytes=sum(f['bytes'] for m in cfg['selected_models'] for f in CATALOG[m]['files']) if cfg['mode']!='client' else 0)
+        lines += ['Commander in der Kienzledoku-WSL-Umgebung installieren.',
+                  f"WSL-RAM: {cfg['wsl_ram_gib']} GiB · Netzwerk: {cfg['network']}",
+                  'Commander-Token: '+('aktiviert' if cfg['auth_enabled'] else 'ausgeschaltet')]
+        for role,label in GPU_ROLES.items():
+            if local_role(cfg, role):
+                gpu = next(g for g in hw['gpus'] if g['Uuid'] == cfg['gpu_uuids'][role])
+                lines.append(f"{label}: GPU {gpu['Index']} · {gpu['Name']} ({gpu['VramMiB']} MiB)")
+        if local_role(cfg,'llm'):
+            lines.append('LLM: '+('seriell' if cfg['memory_mode']=='serial' else 'parallel: '+CATALOG[cfg['parallel_model']]['label']))
+            lines += [GRADES[g]+': '+CATALOG[m]['label'] for g,m in cfg['quality_models'].items()]
+            download += sum(f['bytes'] for m in cfg['selected_models'] for f in CATALOG[m]['files'])
+        sizes = audio_sizes()
+        if local_role(cfg,'asr'):
+            download += sizes[cfg['asr_model']]
+            lines.append('Whisper: '+cfg['asr_model']+(' · beim ersten Audioblock laden' if cfg['asr_on_demand'] else ' · beim Start laden'))
+        if local_role(cfg,'diar'):
+            download += sizes['pyannote']
+            lines.append('Sprechertrennung: '+dict(resident='immer geladen',with_asr='zusammen mit Whisper',serial='seriell')[cfg['diarization_mode']])
+        if cfg['remote_llm_url']: lines.append('LLM über anderen Commander: '+cfg['remote_llm_url'])
+        if cfg['remote_diar_url']: lines.append('Sprechertrennung über '+cfg['remote_diar_url'])
+    return dict(summary=lines, download_bytes=download)
 
 
 class Installer:

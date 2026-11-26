@@ -239,6 +239,16 @@
         <h1 id="title-3">Modelle auswählen</h1>
         <p class="lead">Mehrere Modelle können installiert werden. Für jede Qualitätsstufe legen Sie anschließend das aktive Modell fest.</p>
         <div id="no-local-models" class="notice hidden">Auf diesem Mac werden keine lokalen Dokumentationsmodelle benötigt. Die Auswahl kommt vom verbundenen Server.</div>
+        <div class="panel hidden" id="windows-gpus">
+          <h2 style="margin-top:0">Grafikkarten für lokale Dienste</h2>
+          <div class="quality-grid">
+            <label class="field"><span>Whisper</span><select id="gpu-asr"></select></label>
+            <label class="field"><span>Sprechertrennung</span><select id="gpu-diar"></select></label>
+            <label class="field"><span>Dokumentationsmodell</span><select id="gpu-llm"></select></label>
+          </div>
+          <div id="gpu-estimate" aria-live="polite"></div>
+          <small>Die VRAM-Richtwerte stammen aus NVIDIA-Referenzmessungen. Andere Programme, Treiber und die Gesprächslänge können den verfügbaren Speicher und den Bedarf verändern.</small>
+        </div>
         <div id="local-model-area">
           <div id="model-list" class="model-list" aria-label="Installierbare Modelle"></div>
           <div class="panel">
@@ -272,7 +282,7 @@
 
       <div id="windows-advanced-template" class="hidden">
         <details class="panel" id="windows-advanced"><summary>Windows / WSL: Speicher, Modellquellen und Prüfungen</summary>
-          <div class="row"><label class="field"><span>NVIDIA-GPU</span><select id="gpu_index"></select></label><label class="field"><span>WSL-Arbeitsspeicher</span><select id="wsl_ram_gib"><option value="16">16 GB</option><option value="24">24 GB</option><option value="28">28 GB</option><option value="32">32 GB</option></select><small>Mindestens 4 GB bleiben für Windows frei.</small></label></div>
+          <div class="row"><label class="field"><span>WSL-Arbeitsspeicher</span><select id="wsl_ram_gib"><option value="16">16 GB</option><option value="24">24 GB</option><option value="28">28 GB</option><option value="32">32 GB</option></select><small>Mindestens 4 GB bleiben für Windows frei.</small></label></div>
           <label class="field"><span>Audiocache</span><select id="audio_cache"><option value="ram">Im Arbeitsspeicher</option><option value="disk">Whisper-SSD-Sparmodus</option></select></label>
           <label class="field"><span>Lokales Modellarchiv / Downloads</span><input type="text" id="cache_directory"></label>
           <label class="field"><span>Weitere Modellquellen (eine pro Zeile)</span><textarea id="sources"></textarea></label>
@@ -460,7 +470,7 @@
   function syncConfig() {
     if (bootstrap.platform === 'windows') {
       for (const id of ['default_model','parallel_model','audio_cache','cache_directory','install_directory','sources']) config[id]=$('#'+id).value;
-      for (const id of ['gpu_index','wsl_ram_gib']) config[id]=Number($('#'+id).value);
+      config.wsl_ram_gib=Number($('#wsl_ram_gib').value);
       for (const id of ['autostart','verify','verify_models','cleanup_staging','recheck_models']) config[id]=$('#'+id).checked;
     }
     config.mode = selected('mode') || config.mode;
@@ -476,11 +486,58 @@
     for (const id of ['t2med_insecure','auth_enabled','asr_on_demand','diarization']) config[id] = $('#' + id).checked;
     config.selected_models = $$('#model-list input[type="checkbox"]:checked').map(element => element.value);
     for (const quality of ['basis','gruendlich','sehr_gruendlich']) { const value=$('#quality-' + quality).value; if(value) config.quality_models[quality]=value; else delete config.quality_models[quality]; }
+    if (bootstrap.platform === 'windows') {
+      config.gpu_uuids = Object.fromEntries(windowsGpuRoles().map(role => [role, $('#gpu-'+role).value]));
+      const primary = config.gpu_uuids.llm || config.gpu_uuids.asr || config.gpu_uuids.diar;
+      config.gpu_index = bootstrap.hardware.gpus.find(g => g.Uuid === primary)?.Index ?? 0;
+      renderGpuEstimate();
+    }
     if (!centralConfig()) config.fields = $$('#field-list input[type="checkbox"]:checked').map(element => element.value);
+  }
+
+  function windowsGpuRoles() {
+    if (!includesServer()) return [];
+    return ['asr','diar','llm'].filter(role => {
+      if (role === 'asr') return ['full','asr'].includes(config.server_role);
+      if (role === 'diar') return config.diarization && config.server_role !== 'llm' && !config.remote_diar_url.trim();
+      return localLLM();
+    });
+  }
+
+  function renderGpuEstimate() {
+    const roles = windowsGpuRoles();
+    show('#windows-gpus', roles.length > 0);
+    for (const role of ['asr','diar','llm']) show($('#gpu-'+role).closest('label'), roles.includes(role));
+    const box = $('#gpu-estimate');
+    box.replaceChildren();
+    if (!roles.length) return;
+    const audio = bootstrap.audio_models;
+    const whisper = audio[config.asr_model];
+    const diar = audio.pyannote;
+    const models = bootstrap.models.filter(m => config.selected_models.includes(m.id));
+    const parallel = models.find(m => config.memory_mode === 'parallel' && m.id === config.parallel_model);
+    for (const gpu of bootstrap.hardware.gpus) {
+      const assigned = roles.filter(role => $('#gpu-'+role).value === gpu.Uuid);
+      if (!assigned.length) continue;
+      const asr = assigned.includes('asr') ? whisper.peak_mib : 0;
+      const speakers = assigned.includes('diar') ? diar.peak_mib : 0;
+      const resident = assigned.includes('llm') && parallel ? parallel.peak_mib : 0;
+      const concurrentDiarization = config.diarization_mode !== 'serial';
+      const audioPeak = Math.max(asr + resident + (concurrentDiarization ? speakers : 0), speakers);
+      const llmPeak = assigned.includes('llm') ? Math.max(0, ...models.map(m =>
+        m.peak_mib + (config.diarization_mode === 'resident' ? speakers : 0))) : 0;
+      const peak = Math.max(audioPeak,llmPeak);
+      const p = document.createElement('p');
+      p.className = peak > gpu.VramMiB ? 'notice error' : 'hint';
+      p.textContent = 'GPU '+gpu.Index+' · geschätzte Spitze '+peak.toLocaleString('de-DE')+' von '+gpu.VramMiB.toLocaleString('de-DE')+' MiB VRAM'
+        + (peak > gpu.VramMiB ? '. Der Richtwert übersteigt den Kartenspeicher. Kleineres Modell, seriellen Betrieb oder andere GPU wählen.' : '.');
+      box.append(p);
+    }
   }
 
   function applyVisibility() {
     if (!config) return;
+    if (bootstrap.platform === 'windows') renderGpuEstimate();
     show('#server-role-panel', includesServer());
     show('#client-connections', includesClient());
     show('#server-connections', includesServer());
@@ -506,6 +563,11 @@
     setText('#prompt-mode-hint', centralConfig() ? 'Vom Commander verwaltet' : 'Ändert nicht die gewählten Felder.');
   }
 
+  function windowsModelSize(model) {
+    const size = (model.bytes / 2**30).toLocaleString('de-DE', {maximumFractionDigits: 2});
+    return size+' GiB Modelldateien · '+model.peak_mib.toLocaleString('de-DE')+' MiB VRAM (gemessene Prozessspitze)';
+  }
+
   function modelSize(bytes) {
     if (!Number.isFinite(bytes)) return '';
     return (bytes / 1073741824).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' GB';
@@ -524,6 +586,7 @@
       const title = document.createElement('span'); title.className = 'model-label'; title.textContent = model.label;
       const meta = document.createElement('span'); meta.className = 'model-meta';
       meta.textContent = model.supported ? modelSize(model.bytes) + ' · mindestens ' + model.min_ram_gib + ' GB RAM' : (model.reason || 'Für diese Hardware nicht geeignet');
+      if (bootstrap.platform === 'windows') meta.textContent = windowsModelSize(model)+' · '+model.context.toLocaleString('de-DE')+' Token Kontext';
       description.append(title, meta);
       const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = model.quality === 'sehr_gruendlich' ? 'Sehr gründlich' : model.quality === 'gruendlich' ? 'Gründlich' : 'Basis';
       label.append(checkbox, description, badge); list.append(label);
@@ -546,7 +609,7 @@
       else delete config.quality_models[quality];
       select.disabled=eligible.length < 2;
     }
-    if (bootstrap.platform === 'windows') renderWindowsModelOptions();
+    if (bootstrap.platform === 'windows') { renderWindowsModelOptions(); renderGpuEstimate(); }
   }
 
   function renderWindowsModelOptions() {
@@ -599,6 +662,7 @@
 
   function formatBytes(bytes) {
     if (!Number.isFinite(bytes) || bytes <= 0) return 'Keine zusätzlichen Downloads erforderlich.';
+    if (bootstrap.platform === 'windows') return 'Ausgewählte Modelldateien: '+(bytes/2**30).toLocaleString('de-DE',{maximumFractionDigits:2})+' GiB. Vorhandene Dateien werden wiederverwendet.';
     return 'Voraussichtlicher Download: ' + (bytes / 1073741824).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' GB';
   }
 
@@ -822,6 +886,15 @@
     $('#back').addEventListener('click', () => { if (currentStep > 1 && !installing) { currentStep--; renderStep(); } });
     $('#next').addEventListener('click', async () => {
       syncConfig();
+      if (currentStep === 3 && bootstrap.platform === 'windows') {
+        const missing = windowsGpuRoles().find(role => !config.gpu_uuids[role]);
+        if (missing) {
+          const select = $('#gpu-'+missing);
+          setText('#footer-status','Bitte die Grafikkarte für '+select.previousElementSibling.textContent+' auswählen.');
+          select.focus();
+          return;
+        }
+      }
       if (currentStep === 4) { await validateConfig(); currentStep = 5; renderStep(); return; }
       if (currentStep === 5) { await startInstall(); return; }
       if (currentStep < 5) { currentStep++; if (currentStep === 4) renderFields(); renderStep(); }
@@ -858,20 +931,29 @@
         for(const node of nodes) if(node.parentElement.tagName!=='SCRIPT' && node.parentElement.tagName!=='STYLE') node.textContent=node.textContent.replaceAll('diesem Mac','diesem Windows-Rechner').replaceAll('diesen Mac','diesen Windows-Rechner').replaceAll('Dieser Mac','Dieser Windows-Rechner').replaceAll('einzelnen Mac','einzelnen Windows-Rechner');
         $('[data-step="3"]').append($('#windows-advanced'));
         show('#windows-requirements',true);
-        setText('#windows-requirements','Client: Windows 10/11 x64, WebView2 und Mikrofon. Lokaler Server: Windows 11, NVIDIA ab 8 GB VRAM, WSL2/Virtualisierung und mindestens 20 GB RAM. WSL-Einrichtung kann Administratorrechte und einen Neustart benötigen. '+(bootstrap.hardware.server_supported ? 'GPU und Arbeitsspeicher erkannt.' : 'Auf diesem Rechner ist derzeit nur der Client verfügbar; Servervoraussetzungen fehlen.'));
+        setText('#windows-requirements','Client: Windows 10/11 x64, WebView2 und Mikrofon. Lokaler Server: Windows 11, NVIDIA ab 4 GB VRAM, WSL2/Virtualisierung und mindestens 20 GB RAM. WSL-Einrichtung kann Administratorrechte und einen Neustart benötigen. '+(bootstrap.hardware.server_supported ? 'GPU und Arbeitsspeicher erkannt.' : 'Auf diesem Rechner ist derzeit nur der Client verfügbar; Servervoraussetzungen fehlen.'));
         for(const input of $$('input[name="mode"]')) if(input.value!=='client') input.disabled=!bootstrap.hardware.server_supported;
         show('#mac-diarization-memory',false);
         $('#diarization').disabled=false;
         $('#listen_host').nextElementSibling.textContent='Für LAN eine IP dieses Rechners wählen: '+bootstrap.hardware.lan_addresses.join(', ');
-        for(const gpu of bootstrap.hardware.gpus) { const option=document.createElement('option');option.value=gpu.Index;option.textContent=gpu.Name+' · '+Math.round(gpu.VramMiB/1024)+' GB VRAM';$('#gpu_index').append(option); }
-        for(const id of ['gpu_index','wsl_ram_gib','audio_cache','cache_directory','install_directory','sources']) $('#'+id).value=config[id];
+        for (const role of ['asr','diar','llm']) {
+          const select = $('#gpu-'+role);
+          const previous = config.gpu_uuids[role];
+          const missing = previous && !bootstrap.hardware.gpus.some(gpu => gpu.Uuid === previous);
+          select.add(new Option(missing ? 'Bisherige GPU fehlt · neu auswählen …' : 'Grafikkarte auswählen …', ''));
+          for (const gpu of bootstrap.hardware.gpus) select.add(new Option('GPU '+gpu.Index+' · '+gpu.Name+' · '+gpu.VramMiB+' MiB',gpu.Uuid));
+          select.value = config.gpu_uuids[role] || '';
+          if (select.selectedIndex < 0) select.selectedIndex = 0;
+        }
+        const asrHint = $('#asr-model-field small');
+        const refreshAudioSize = () => setText(asrHint,windowsModelSize(bootstrap.audio_models[$('#asr_model').value]));
+        $('#asr_model').value = config.asr_model;
+        $('#asr_model').addEventListener('change',refreshAudioSize);
+        refreshAudioSize();
+        setText($('#diarization').closest('.switch-line').querySelector('small'), 'pyannote Community-1 · '+windowsModelSize(bootstrap.audio_models.pyannote));
+        for(const id of ['wsl_ram_gib','audio_cache','cache_directory','install_directory','sources']) $('#'+id).value=config[id];
         for(const id of ['autostart','verify','verify_models','cleanup_staging','recheck_models']) $('#'+id).checked=config[id];
-        $('#gpu_index').addEventListener('change',()=>{
-          syncConfig();const gpu=bootstrap.hardware.gpus.find(g=>g.Index===config.gpu_index);
-          for(const model of bootstrap.models){model.supported=bootstrap.hardware.server_supported && gpu.VramMiB>=model.serial_vram_mib;model.parallel_supported=Boolean(model.parallel_vram_mib && gpu.VramMiB>=model.parallel_vram_mib);}
-          renderModels();syncConfig();validated=false;
-        });
-        for(const id of ['default_model','parallel_model','gpu_index','wsl_ram_gib','audio_cache','cache_directory','install_directory','sources','autostart','verify','verify_models','cleanup_staging','recheck_models']) $('#'+id).addEventListener('change',()=>{syncConfig();validated=false;});
+        for(const id of ['default_model','parallel_model','gpu-asr','gpu-diar','gpu-llm','wsl_ram_gib','audio_cache','cache_directory','install_directory','sources','autostart','verify','verify_models','cleanup_staging','recheck_models']) $('#'+id).addEventListener('change',()=>{syncConfig();validated=false;});
       }
       if (!bootstrap.production_key) setText('#t2med-entry-help', 'Dieser Build verwendet den Demo-Key: T2med-Demo auswählen und Bearbeiten öffnen.');
       config.selected_models = Array.isArray(config.selected_models) ? config.selected_models : [];

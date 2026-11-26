@@ -56,12 +56,12 @@ Case 'Wizard selector uses the catalogue and preserves an explicit choice' {
     Update-ParallelModels 'future-14b'
     Assert ((Selected-ParallelModel) -eq 'future-14b') 'Wizard lost explicit choice.'
     Assert ($script:Parallel.Items[0] -eq 'Keines — alle LLMs seriell') 'All-serial option missing.'
-    Assert ('27b-q4' -notin $script:ParallelIds) 'Unsupported parallel profile offered.'
+    Assert ('27b-q4' -in $script:ParallelIds) 'Explicit choice was hidden.'
 }
-Case 'Removing a selected model or changing to a smaller GPU clears the incompatible selection' {
+Case 'Removing a model clears the selection and a smaller card preserves an explicit choice' {
     $script:ModelChecks['future-14b'].Checked=$false;Update-ParallelModels
     Assert ((Selected-ParallelModel) -eq '') 'Removed model remained selected.'
     Update-ParallelModels '9b-q6';$script:Hardware.Gpus[0].VramMiB=8192;Update-ParallelModels
-    Assert ((Selected-ParallelModel) -eq '' -and $script:Parallel.Items.Count -eq 1) 'GPU change retained incompatible profile.'
+    Assert ((Selected-ParallelModel) -eq '9b-q6') 'GPU change silently removed selected model.'
 }
 Write-Output "All $script:Passed explicit parallel-selection cases passed (portable PowerShell; selector controls simulated)."

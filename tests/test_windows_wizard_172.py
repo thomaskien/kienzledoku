@@ -19,7 +19,7 @@ class WindowsWizardTests(unittest.TestCase):
         self.env=patch.dict(os.environ,LOCALAPPDATA=str(self.base),KIENZLEDOKU_COMMANDER_TOKEN='',HF_TOKEN='',HUGGING_FACE_HUB_TOKEN='',HF_HOME=str(self.base/'hf'));self.env.start();self.addCleanup(self.env.stop)
         for target,value in [('load',client.defaults()),('read_commander_token','')]:
             p=patch.object(client,target,return_value=value);p.start();self.addCleanup(p.stop)
-        self.info=dict(client=False,previous={},hardware=dict(Build=26100,Architecture='AMD64',RamBytes=64*2**30,Gpus=[dict(Index=0,Name='RTX 3090',VramMiB=24576)],Addresses=[dict(IPAddress='10.0.83.50')]))
+        self.info=dict(client=False,previous={},hardware=dict(Build=26100,Architecture='AMD64',RamBytes=64*2**30,Gpus=[dict(Index=0,Uuid='GPU-00000000-0000-0000-0000-000000000001',Name='RTX 3090',VramMiB=24576)],Addresses=[dict(IPAddress='10.0.83.50')]))
         self.hw=win.hardware(self.info);self.cfg=win.defaults(self.hw,self.base)
         self.cfg.update(cache_directory=r'C:\Models',install_directory=r'C:\Programs\kienzledoku Server')
     def test_fresh_client_has_only_commander_and_no_gpu_requirement(self):
@@ -31,9 +31,26 @@ class WindowsWizardTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Windows 11'):win.validate(cfg,h)
     def test_suitable_gpu_can_follow_an_unsupported_adapter(self):
         info=copy.deepcopy(self.info);info['previous']=None
-        info['hardware']['Gpus'].insert(0,dict(Index=1,Name='small adapter',VramMiB=2048))
+        info['hardware']['Gpus'].insert(0,dict(Index=1,Uuid='GPU-00000000-0000-0000-0000-000000000002',Name='small adapter',VramMiB=2048))
         h=win.hardware(info)
         self.assertTrue(h['server_supported']);self.assertEqual(h['gpu_index'],0)
+
+    def test_physical_cards_migration_and_missing_assignment(self):
+        cards = self.hw['gpus']
+        first = cards[0]['Uuid']
+        second = 'GPU-00000000-0000-0000-0000-000000000002'
+        cards.append(dict(cards[0], Uuid=second, Index=1))
+        self.assertFalse(any(win.gpu_defaults({},cards).values()))
+        self.assertEqual(set(win.gpu_defaults({'GpuIndex':1},cards).values()), {second})
+        self.cfg.update(mode='server',gpu_uuids=dict(asr=first,diar=first,llm=second))
+        for i,card in enumerate(reversed(cards)): card['Index']=i
+        result = win.plan(self.cfg,self.hw)
+        self.assertIn('Dokumentationsmodell: GPU 0',str(result))
+        self.assertIn('Whisper: GPU 1',str(result))
+        cards.pop()
+        with self.assertRaisesRegex(ValueError,'Dokumentationsmodell'):win.validate(self.cfg,self.hw)
+        self.cfg['remote_llm_url']='http://other:8185'
+        self.assertLess(win.plan(self.cfg,self.hw)['download_bytes'], result['download_bytes'])
 
     def test_upgrade_preserves_server_model_prompt_and_tokens(self):
         old=dict(Models=['gemma12-q8','27b-q4'],QualityModels={'gruendlich':'gemma12-q8','sehr_gruendlich':'27b-q4'},DefaultModel='gemma12-q8',ParallelModel='gemma12-q8',PromptText='CUSTOM PROMPT',DiarizationMode='with_asr',WslRamGiB=28,CacheDirectory=r'D:\Models',Sources=[r'E:\Offline'],AuthEnabled=True)
@@ -56,6 +73,8 @@ class WindowsWizardTests(unittest.TestCase):
         cfg=self.cfg;cfg.update(mode='combined',selected_models=['qwen4-q4','gemma12-q8','27b-q4'],quality_models={'basis':'qwen4-q4','gruendlich':'gemma12-q8','sehr_gruendlich':'27b-q4'},memory_mode='parallel',parallel_model='gemma12-q8')
         win.validate(cfg,self.hw)
         cfg['parallel_model']='qwen4-q4'
+        win.validate(cfg,self.hw)
+        cfg['parallel_model']='9b-q6'
         with self.assertRaisesRegex(ValueError,'Parallelmodell'):win.validate(cfg,self.hw)
     def test_mapping_and_windows_ram_reserve_checked(self):
         cfg=self.cfg;cfg['mode']='server';win.validate(cfg,self.hw)
@@ -117,7 +136,7 @@ class WindowsWizardTests(unittest.TestCase):
 
     def test_bootstrap_is_windows_and_preserves_no_gpu_client(self):
         b=win.bootstrap(self.hw,self.base)
-        self.assertEqual(b['platform'],'windows');self.assertEqual(b['version'],'1.8.3')
+        self.assertEqual(b['platform'],'windows');self.assertEqual(b['version'],'1.8.4')
         self.assertTrue(next(m for m in b['models'] if m['id']=='gemma12-q8')['parallel_supported'])
         (self.base/'fixture.json').write_text(json.dumps(b))
     def test_install_rejects_injected_or_incomplete_options(self):
