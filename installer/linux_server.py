@@ -36,7 +36,7 @@ def model_request(entry,token):
     if not huggingface and not (entry.get('path')=='whisper/large-v3.pt' and url==whisper_url
                                 and len(sha)==64 and all(c in '0123456789abcdef' for c in sha)):
         raise ValueError('Unerwartete Modellquelle.')
-    headers={'User-Agent':'kienzledoku-installer/1.8.3'}
+    headers={'User-Agent':'kienzledoku-installer/1.8.4'}
     if huggingface and token:headers['Authorization']='Bearer '+token
     return urllib.request.Request(url,headers=headers)
 
@@ -90,12 +90,13 @@ def main():
         with tempfile.TemporaryDirectory(prefix='kienzledoku-server-payload-') as directory:
             staged=Path(directory)/'installer'
             shutil.copytree(source/'linux',staged)
-            for name in ('models.json','audio-files.json','audio-turbo-files.json','VERSION'): shutil.copy2(source/name,staged/name)
+            for name in ('models.json','audio-files.json','audio-turbo-files.json'): shutil.copy2(source/name,staged/name)
+            shutil.copy2(args.source/'linux/VERSION', staged/'VERSION')
             shutil.copy2(source.parent/'LICENSE',staged/'LICENSE')
             replace_tree(staged,target,'install_server.py')
         sys.path.insert(0,str(target));import install_server as engine
-        hw=engine.hardware(str(cfg['GpuIndex']));engine.validate_config(cfg,hw['vram_mib'])
-        entries=[entry for key in cfg['Models'] for entry in engine.catalog()[key]['files']]
+        hw=engine.selected_hardware(cfg);engine.validate_config(cfg,hw['vram_mib'])
+        entries=[entry for key in cfg['Models'] for entry in engine.catalog(cfg)[key]['files']]
         entries+=engine.audio_files(cfg)
         for entry in entries:
             relative=Path(entry['path'])
@@ -104,7 +105,9 @@ def main():
             download(entry,engine.BASE/'models'/relative,hf)
         cfg['LinuxModelSource']=str(engine.BASE/'models')
         subprocess.run(['systemctl','stop',*engine.UNITS],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-        engine.prepare_host();engine.import_models(cfg);engine.install_audio();engine.build_llama(hw)
+        engine.prepare_host();engine.import_models(cfg);engine.install_audio(cfg)
+        if engine.local_role(cfg, 'llm'):
+            engine.build_llama(hw)
         existing=engine.CONFIG/'token.env'
         if cfg['AuthEnabled']:
             if not token and existing.is_file(): token=existing.read_text().splitlines()[0].split('=',1)[1]

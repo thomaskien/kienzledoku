@@ -24,9 +24,12 @@ class SerialModel(Model):
     backend: str = 'llama.cpp'
     gpu_layers: int = 999
     run_config: str = ''
+    batch: int | None = None
+    ubatch: int | None = None
 
 @dataclass(frozen=True)
 class SerialSettings(Settings):
+    gpu_uuids: dict | None = None
     profiles: dict = field(default_factory=dict)
     resident_quality: str | None = None
     quality_models: dict = field(default_factory=dict)
@@ -79,10 +82,11 @@ class SerialSettings(Settings):
         quality = self.quality(quality)
         p = self.profiles[self.profile_id(quality)]
         return SerialModel(quality=quality,path=p['path'],context=p['context'],slots=p['slots'],kv=p['kv'],
-                           model_id=self.profile_id(quality),label=p['label'],backend=p['backend'],gpu_layers=p['gpu_layers'],run_config=p.get('run_config',''))
+                           model_id=self.profile_id(quality),label=p['label'],backend=p['backend'],gpu_layers=p['gpu_layers'],run_config=p.get('run_config',''),
+                           batch=p.get('batch'),ubatch=p.get('ubatch'))
 
     def validate(self):
-        if type(self.tier) is not int or not 4 <= self.tier <= 128:
+        if type(self.tier) is not int or self.tier < (1 if self.gpu_uuids is not None else 4) or (self.gpu_uuids is None and self.tier > 128):
             raise ValueError('Ungültiger physischer VRAM-Wert.')
         # Preserve all original transport, queue, path and timeout checks.
         common = {f.name:getattr(self,f.name) for f in fields(Settings)}
@@ -111,7 +115,7 @@ class SerialSettings(Settings):
             if p.get('mode','serial') not in ('serial','parallel'):
                 raise ValueError('Ungültige Betriebsart.')
             minimum=p.get('parallel_vram_mib',{'basis':16128,'gruendlich':20224}.get(quality))
-            if p.get('mode','serial') == 'parallel' and (type(minimum) is not int or minimum <= 0 or self.tier*1024 < minimum):
+            if self.gpu_uuids is None and p.get('mode','serial') == 'parallel' and (type(minimum) is not int or minimum <= 0 or self.tier*1024 < minimum):
                 raise ValueError('Kein freigegebenes Parallelprofil für dieses Modell/VRAM.')
             if 'fallbacks' in p and (not isinstance(p['fallbacks'],list) or any(not isinstance(q,str) for q in p['fallbacks'])):
                 raise ValueError('Ungültige Modell-Fallbacks.')
@@ -152,13 +156,14 @@ def model_command(settings,spec,quality):
     if spec.backend=='strata':
         return ['/opt/kienzledoku-strata/bin/strata','serve','--profile',spec.run_config,
                 '--host',address.hostname,'--port',str(address.port),'--parallel','1','--offline','--quiet']
+    batches = ['--batch-size', str(spec.batch), '--ubatch-size', str(spec.ubatch)] if spec.batch and spec.ubatch else []
     return [settings.llama_binary,'--model',spec.path,'--alias',quality,
             '--host',address.hostname,'--port',str(address.port),
             '--parallel','1','--ctx-size',str(spec.context),'--n-gpu-layers',str(spec.gpu_layers),
             '--reasoning','off','--reasoning-format','deepseek',
             '--chat-template-kwargs','{"enable_thinking":false}',
             '--no-mmproj','--jinja','--cache-type-k',spec.kv,'--cache-type-v',spec.kv,
-            '--flash-attn','on','--fit','off','--cont-batching','--top-k','40',
+            '--flash-attn','on','--fit','off',*batches,'--cont-batching','--top-k','40',
             '--top-p','0.95','--min-p','0.05','--repeat-penalty','1.0','--log-disable']
 
 class SerialRuntime(Runtime):
@@ -184,7 +189,8 @@ class SerialRuntime(Runtime):
                 raise BackendFailure('Interner LLM-Port bereits belegt.')
         except OSError:
             pass
-        env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(self.settings.gpu_index))
+        device = (self.settings.gpu_uuids or {}).get('llm', self.settings.gpu_index)
+        env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(device))
         try:
             self.process=subprocess.Popen(model_command(self.settings,spec,quality),env=env,
                 stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
@@ -214,7 +220,14 @@ def main():
     parser.add_argument('--config',required=True,type=Path)
     parser.add_argument('--check-config',action='store_true')
     args=parser.parse_args()
-    settings=SerialSettings(**json.loads(args.config.read_text())).validate()
+    config = json.loads(args.config.read_text())
+    uuids = config.get('gpu_uuids') or {}
+    if uuids and not args.check_config:
+        # Resolve the current index for telemetry. CUDA assignment always uses the UUID.
+        device = next(uuids[role] for role in ('llm','asr','diar') if role in uuids)
+        config['gpu_index'] = int(subprocess.check_output(
+            ['nvidia-smi','-i',device,'--query-gpu=index','--format=csv,noheader,nounits'],text=True).strip())
+    settings=SerialSettings(**config).validate()
     if args.check_config:
         print(json.dumps({'default':settings.default,'allowed':settings.allowed,
                           'resident_quality':settings.baseline_llm,

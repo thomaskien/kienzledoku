@@ -14,22 +14,34 @@ from installer import linux_cli
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'server-windows/linux'),str(ROOT/'server-windows/linux/runtime')]
 import install_server
-from serial_server import SerialSettings
+from serial_server import SerialSettings, SerialRuntime, model_command
+
+
+GPU_A = 'GPU-aaaaaaaa-0000-4000-8000-aaaaaaaaaaaa'
+GPU_B = 'GPU-bbbbbbbb-0000-4000-8000-bbbbbbbbbbbb'
 
 
 class LinuxModeTests(unittest.TestCase):
-    def ask_server(self,previous=None,responses=None,vram=24576,tokens=''):
+    def ask_server(self,previous=None,responses=None,vram=24576,tokens='',inventory=None):
         responses=responses or {};prompts=[];output=io.StringIO()
+        inventory=inventory or f'0, {GPU_A}, Synthetic NVIDIA GPU, {vram}\n'
         def answer(prompt):
             prompts.append(prompt)
-            return next((value for key,value in responses.items() if prompt.startswith(key)),'')
+            if len(prompts)>100:
+                self.fail('Dialog wiederholt unerwartet: '+prompt)
+            for key,value in responses.items():
+                if prompt.startswith(key): return value
+            if '[' not in prompt:
+                if prompt.startswith('Zu installierende Modelle'): return 'qwen4-q4,gemma12-q8,27b-q4'
+                if prompt.startswith('Whisper-Modell'): return 'large-v3'
+            return ''
         with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
             state=Path(directory)/'settings.json';token_file=Path(directory)/'token.env'
             if previous is not None:state.write_text(json.dumps(previous))
             token_file.write_text(tokens)
             stack.enter_context(mock.patch.object(linux_cli,'SERVER_STATE',state))
             stack.enter_context(mock.patch.object(linux_cli,'SERVER_TOKENS',token_file))
-            stack.enter_context(mock.patch.object(linux_cli.subprocess,'check_output',return_value=f'0, Synthetic NVIDIA GPU, {vram}\n'))
+            stack.enter_context(mock.patch.object(linux_cli.subprocess,'check_output',return_value=inventory))
             stack.enter_context(mock.patch.object(linux_cli.os,'sysconf',side_effect=(4096,16*1024*1024)))
             stack.enter_context(mock.patch.dict(os.environ,{'HF_TOKEN':'hf_synthetic'}))
             stack.enter_context(mock.patch('builtins.input',side_effect=answer))
@@ -61,7 +73,7 @@ class LinuxModeTests(unittest.TestCase):
 
     def test_parallel_choice_reaches_actual_commander_profile_mapping(self):
         cfg,runtime,_,_,_=self.ask_server(responses={
-            'Modellbetrieb:':'parallel','Whisper erst bei Bedarf':'n',
+            'Modellbetrieb:':'parallel','Parallel vorgehaltenes Modell':'gemma12-q8','Whisper erst bei Bedarf':'n',
             'Sprechertrennung: resident':'with_asr'})
         self.assertEqual('gemma12-q8',cfg['ParallelModel'])
         self.assertEqual('parallel',cfg['Profiles']['gemma12-q8']['Mode'])
@@ -83,11 +95,45 @@ class LinuxModeTests(unittest.TestCase):
         self.assertEqual(['gemma12-q8','9b-q6','27b-q4'],cfg['Models'])
         self.assertEqual('9b-q6',cfg['QualityModels']['gruendlich'])
 
-    def test_eight_gib_keeps_unsupported_parallel_unavailable_but_offers_cold_switch(self):
-        cfg,runtime,prompts,output,_=self.ask_server(vram=8192)
-        self.assertEqual('',cfg['ParallelModel']);self.assertTrue(runtime.asr_on_demand)
-        self.assertIn('kein Parallelprofil freigegeben',output)
-        self.assertTrue(any(p.startswith('Whisper erst bei Bedarf') for p in prompts))
+    def test_oversized_models_are_marked_and_remain_selectable(self):
+        cfg,runtime,_,output,_=self.ask_server(vram=4096, responses={
+            'Zu installierende Modelle':'gemma12-q8','Modellbetrieb:':'parallel','Whisper-Modell':'large-v3'})
+        self.assertEqual('gemma12-q8',cfg['ParallelModel'])
+        self.assertEqual('@gemma12_q8',runtime.baseline_llm)
+        self.assertIn('ÜBERSTEIGT den physischen VRAM',output)
+        self.assertIn(linux_cli.VRAM_CALCULATOR,output)
+        self.assertIn('large-v3 INT8/FP32',output)
+
+    def test_both_whisper_models_and_e4b_available_on_4_and_6_gib(self):
+        for memory in (4096,6144):
+            for whisper in ('large-v3','turbo-int8'):
+                with self.subTest(memory=memory,whisper=whisper):
+                    cfg,_,_,_,_=self.ask_server(vram=memory,responses={
+                        'Zu installierende Modelle':'gemma4-e4b-qat-q4','Whisper-Modell':whisper,
+                        'Modellbetrieb:':'parallel','Sprechertrennung: resident':'resident'})
+                    self.assertEqual((whisper,'resident','gemma4-e4b-qat-q4'),
+                        (cfg['AsrModel'],cfg['DiarizationMode'],cfg['ParallelModel']))
+
+    def test_role_devices_select_same_or_different_cards_and_follow_uuid_after_reorder(self):
+        rows = f'0, {GPU_A}, RTX 2070, 8192\n1, {GPU_B}, RTX 3090, 24576'
+        cfg,settings,_,output,_=self.ask_server(inventory=rows,responses={
+            'GPU-Index für Whisper':'0','GPU-Index für pyannote':'1','GPU-Index für LLM':'1',
+            'Zu installierende Modelle':'gemma4-e4b-qat-q4','Whisper-Modell':'turbo-int8'})
+        self.assertEqual({'asr':GPU_A,'diar':GPU_B,'llm':GPU_B},cfg['GpuUuids'])
+        self.assertEqual(cfg['GpuUuids'],settings.gpu_uuids)
+        self.assertIn('LLM: GPU 1 — RTX 3090',output)
+        switched = f'1, {GPU_A}, RTX 2070, 8192\n0, {GPU_B}, RTX 3090, 24576'
+        updated,_,_,_,_=self.ask_server(previous=cfg,inventory=switched)
+        self.assertEqual(cfg['GpuUuids'],updated['GpuUuids'])
+        self.assertEqual(0,updated['GpuIndex'])
+
+    def test_single_gpu_legacy_index_and_missing_card_reassignment(self):
+        rows = f'0, {GPU_A}, RTX 2070, 8192\n1, {GPU_B}, RTX 3090, 24576'
+        cfg,*_=self.ask_server(previous={'GpuIndex':1},inventory=rows)
+        self.assertEqual(dict.fromkeys(('llm','asr','diar'),GPU_B),cfg['GpuUuids'])
+        new,_,_,out,_=self.ask_server(previous=cfg,responses={'GPU-Index für':'0'})
+        self.assertIn('fehlt',out)
+        self.assertEqual(dict.fromkeys(('llm','asr','diar'),GPU_A),new['GpuUuids'])
 
     def test_enter_retains_existing_models_modes_prompt_fields_and_connections(self):
         old=dict(Models=['gemma12-q8','27b-q4'],DefaultModel='27b-q4',
@@ -95,10 +141,10 @@ class LinuxModeTests(unittest.TestCase):
                  ParallelModel='gemma12-q8',AsrOnDemand=False,DiarizationMode='resident',
                  EnabledFields=['befund','ekg','sonografie','notiz'],PromptText='synthetic saved prompt',
                  NativeBind='0.0.0.0',AuthEnabled=True,GpuIndex=0,AudioCache='disk',WslRamGiB=24,
-                 RemoteLlmUrl='http://192.0.2.1:8185')
-        cfg,_,_,output,secrets=self.ask_server(old,tokens='KIENZLEDOKU_COMMANDER_TOKEN=local_synthetic\nKIENZLEDOKU_REMOTE_LLM_TOKEN=remote_synthetic\n')
+                 RemoteDiarUrl='http://192.0.2.1:8185')
+        cfg,_,_,output,secrets=self.ask_server(old,tokens='KIENZLEDOKU_COMMANDER_TOKEN=local_synthetic\nKIENZLEDOKU_REMOTE_DIAR_TOKEN=remote_synthetic\n')
         for key in old:self.assertEqual(old[key],cfg[key],key)
-        self.assertEqual(('hf_synthetic','local_synthetic','remote_synthetic',''),secrets)
+        self.assertEqual(('hf_synthetic','local_synthetic','','remote_synthetic'),secrets)
         self.assertNotIn('local_synthetic',output);self.assertNotIn('remote_synthetic',output)
         self.assertIn('Vorhandener Commander-Token erkannt',output)
 
@@ -109,10 +155,75 @@ class LinuxModeTests(unittest.TestCase):
         self.assertEqual('http://192.0.2.2:8185',cfg['RemoteLlmUrl'])
         self.assertEqual('',secrets[-1])
 
-    def test_saved_parallel_selection_is_downgraded_visibly_when_hardware_cannot_run_it(self):
-        cfg,runtime,_,output,_=self.ask_server(dict(Models=['9b-q4','gemma12-q8'],ParallelModel='gemma12-q8'),vram=16384)
-        self.assertEqual('',cfg['ParallelModel']);self.assertIsNone(runtime.baseline_llm)
-        self.assertIn('bisherige Parallelmodell',output)
+    def test_saved_parallel_selection_survives_hardware_change(self):
+        cfg,runtime,_,_,_=self.ask_server(dict(Models=['9b-q4','gemma12-q8'],ParallelModel='gemma12-q8'),vram=4096)
+        self.assertEqual('gemma12-q8',cfg['ParallelModel'])
+        self.assertEqual('@gemma12_q8',runtime.baseline_llm)
+
+    def test_units_child_process_and_model_assets_use_the_chosen_devices(self):
+        rows = f'0, {GPU_A}, RTX 2070, 8192\n1, {GPU_B}, RTX 3090, 24576'
+        for choice, folder in [('large-v3','whisper'),('turbo-int8','whisper-turbo')]:
+            with self.subTest(whisper=choice), tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
+                cfg, settings, _, _, _ = self.ask_server(inventory=rows,responses={
+                    'GPU-Index für Whisper':'0','GPU-Index für pyannote':'1','GPU-Index für LLM':'1',
+                    'Zu installierende Modelle':'gemma4-e4b-qat-q4','Whisper-Modell':choice})
+                root=Path(directory)
+                stack.enter_context(mock.patch.object(install_server,'ROOT',ROOT/'server-windows'))
+                stack.enter_context(mock.patch.object(install_server,'STATE',root/'state'))
+                stack.enter_context(mock.patch.object(install_server,'CONFIG',root/'config'))
+                stack.enter_context(mock.patch.object(install_server,'run'))
+                stack.enter_context(mock.patch('service_migration.migrate_legacy_commander',return_value=None))
+                original_write=install_server.write
+                units={}
+                def write(path,value,mode=0o644):
+                    if str(path).startswith('/etc/systemd/system/'):
+                        units[Path(path).name]=value
+                    else:
+                        original_write(path,value,mode)
+                stack.enter_context(mock.patch.object(install_server,'write',side_effect=write))
+                install_server.configure(cfg,dict(vram_mib=24576))
+                commander,asr,diar=[units[name] for name in install_server.UNITS]
+                for unit,uid in [(commander,GPU_B),(asr,GPU_A),(diar,GPU_B)]:
+                    self.assertEqual(['Environment=CUDA_VISIBLE_DEVICES='+uid],
+                        [line for line in unit.splitlines() if 'CUDA_VISIBLE_DEVICES=' in line])
+                self.assertIn('runtime/turbo_asr.py',asr)
+                self.assertIn('KIENZLEDOKU_WHISPER_MODEL=/opt/kienzledoku-server/models/'+folder+'\n',asr)
+                self.assertIn(folder+'/model.bin',[entry['path'] for entry in install_server.audio_files(cfg)])
+                self.assertNotIn('whisper/large-v3.pt',[entry['path'] for entry in install_server.audio_files(cfg)])
+                check=SerialSettings(**json.loads((root/'config/installer.json').read_text())).validate()
+                self.assertEqual(settings.gpu_uuids,check.gpu_uuids)
+                spec=settings.model('basis')
+                command=model_command(settings,spec,'basis')
+                self.assertEqual('256',command[command.index('--batch-size')+1])
+                # Observe the environment at the actual llama-server spawn boundary.
+                runtime=SerialRuntime(settings)
+                stack.enter_context(mock.patch('serial_server.Path.is_file',return_value=True))
+                stack.enter_context(mock.patch('serial_server.socket.create_connection',side_effect=OSError()))
+                spawn=stack.enter_context(mock.patch('serial_server.subprocess.Popen',side_effect=OSError()))
+                with self.assertRaisesRegex(Exception,'LLM konnte nicht'):
+                    runtime.load_llm('basis')
+                self.assertEqual(GPU_B,spawn.call_args.kwargs['env']['CUDA_VISIBLE_DEVICES'])
+
+    def test_large_and_turbo_initialize_the_requested_int8_backend(self):
+        import importlib.util
+        import types
+        for dirname,model in [('whisper','whisper-large-v3'),('whisper-turbo','whisper-large-v3-turbo')]:
+            model_path='/models/'+dirname
+            with mock.patch.dict(os.environ,{'KIENZLEDOKU_WHISPER_MODEL':model_path}):
+                spec=importlib.util.spec_from_file_location('test_asr_worker',ROOT/'server-windows/linux/runtime/turbo_asr.py')
+                module=importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                loader=mock.Mock()
+                with mock.patch.dict(sys.modules,{'faster_whisper':types.SimpleNamespace(WhisperModel=loader)}):
+                    module.load({})
+                loader.assert_called_once_with(model_path,device='cuda',device_index=0,compute_type='int8_float32',local_files_only=True)
+                self.assertEqual(model,module.MODEL_NAME)
+
+    def test_remote_roles_require_no_model_or_gpu_choice(self):
+        cfg,_,prompts,_,_=self.ask_server(responses={'Serverdienste':'diar',
+            'Anderer Commander für Sprechertrennung':'http://192.0.2.2:8185'})
+        self.assertEqual({},cfg['GpuUuids'])
+        self.assertFalse(any(p.startswith(('GPU-Index','Whisper-Modell','Zu installierende')) for p in prompts))
 
     def test_corrupt_existing_config_is_not_silently_replaced(self):
         with tempfile.TemporaryDirectory() as directory:

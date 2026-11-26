@@ -102,7 +102,7 @@ class LinuxUpdateTests(unittest.TestCase):
         with mock.patch.object(control.os,'geteuid',return_value=0), \
              mock.patch.dict(os.environ,{},clear=True), \
              mock.patch.object(control,'STATE',state),mock.patch.object(control,'CONFIG',config), \
-             mock.patch.object(control,'hardware',return_value={'compute_capability':'8.6','vram_mib':24576}), \
+             mock.patch.object(control,'selected_hardware',return_value={'compute_capability':'8.6','vram_mib':24576}), \
              mock.patch.object(control,'validate_config'),mock.patch.object(control,'check_memory'), \
              mock.patch.object(control.subprocess,'run'),mock.patch.object(control,'start_unit'), \
              mock.patch.object(control.urllib.request,'build_opener') as opener, \

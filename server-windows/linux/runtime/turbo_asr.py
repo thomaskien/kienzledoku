@@ -1,4 +1,4 @@
-"""On-demand Whisper Turbo int8 final-block backend. Audio stays in memory."""
+"""On-demand Whisper Large/Turbo INT8/FP32 final-block backend. Audio stays in memory."""
 import gc
 import io
 import json
@@ -12,6 +12,9 @@ from kienzledoku_commander.worker import Controller, serve_control, close_contro
 
 MODEL=None
 MODEL_PATH=os.environ.get('KIENZLEDOKU_WHISPER_MODEL','')
+IS_LARGE = os.path.basename(MODEL_PATH.rstrip('/')) == 'whisper'
+MODEL_NAME = 'whisper-large-v3' if IS_LARGE else 'whisper-large-v3-turbo'
+DECODER = 'faster-whisper-large-int8_float32' if IS_LARGE else 'faster-whisper-turbo-int8_float32'
 MAX_BYTES=256*1024*1024
 
 def load(_request):
@@ -56,7 +59,7 @@ def transcribe(frames,language):
     elapsed=time.monotonic()-started;duration=len(frames)/32000
     return dict(text=''.join(v['text'] for v in segments).strip(),segments=segments,words=words,
         language=info.language,duration=duration,processing_seconds=elapsed,rtf=elapsed/duration if duration else None,
-        decoder='faster-whisper-turbo-int8_float32',model='whisper-large-v3-turbo',device='cuda')
+        decoder=DECODER,model=MODEL_NAME,device='cuda')
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -84,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__=='__main__':
-    CONTROL=Controller(park,load,lambda:dict(model='whisper-large-v3-turbo',compute_type='int8_float32'))
+    CONTROL=Controller(park,load,lambda:dict(model=MODEL_NAME,compute_type='int8_float32'))
     CONTROL.operate({'operation':'park'})
     control=serve_control(CONTROL,'whisper.sock')
     server=HTTPServer(('127.0.0.1',8179),Handler)

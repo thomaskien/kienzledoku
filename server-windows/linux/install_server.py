@@ -15,6 +15,7 @@ import time
 import traceback
 
 from model_verification import VerificationCache
+from native_gpu import enabled_roles, local_role, primary_gpu, native_catalog, valid_uuid
 from kienzledoku_linux_runtime import ubuntu_version, ensure_python, ensure_venv
 
 ROOT = Path(__file__).resolve().parent
@@ -67,18 +68,31 @@ def file_valid(path, entry):
         for block in iter(lambda: f.read(8*1024*1024), b''): h.update(block)
     return h.hexdigest() == (sha or entry['git_blob_sha1'])
 
-def catalog():
+def catalog(cfg=None):
+    if cfg is not None and 'GpuUuids' in cfg:
+        return native_catalog(ROOT)
     return json.loads((ROOT / 'models.json').read_text())
 
-def enabled_roles(cfg):
-    roles=list({'full':('asr','diar','llm'),'asr':('asr','diar'),'llm':('llm',),
-                'llm_diar':('llm','diar'),'diar':('diar',)}[cfg.get('ServerRole','full')])
-    if not cfg.get('Diarization',True) and 'diar' in roles: roles.remove('diar')
-    if cfg.get('RemoteLlmUrl') and 'llm' not in roles: roles.append('llm')
-    return roles
 
-def local_role(cfg,role):
-    return role in enabled_roles(cfg) and not cfg.get({'llm':'RemoteLlmUrl','diar':'RemoteDiarUrl'}.get(role,''))
+def check_assignments(cfg):
+    if 'GpuUuids' not in cfg:
+        return
+    assignments = cfg['GpuUuids']
+    expected = {role for role in enabled_roles(cfg) if local_role(cfg, role)}
+    if ('NativeBind' not in cfg or not isinstance(assignments, dict) or
+            set(assignments) != expected or not all(valid_uuid(uid) for uid in assignments.values())):
+        raise ValueError('Ungültige GPU-Zuordnung für lokale Komponenten.')
+
+
+def selected_hardware(cfg):
+    check_assignments(cfg)
+    if 'GpuUuids' not in cfg:
+        return hardware(cfg['GpuIndex'])
+    devices = {uid: hardware(uid) for uid in set(cfg['GpuUuids'].values())}
+    if devices:
+        return devices[primary_gpu(cfg)]
+    return dict(vram_mib=0, ram_bytes=host_ram())
+
 
 def selected_units(cfg):
     return [UNITS[0]]+([UNITS[1]] if local_role(cfg,'asr') else [])+([UNITS[2]] if local_role(cfg,'diar') else [])
@@ -89,18 +103,19 @@ def audio_files(cfg):
     if local_role(cfg,'asr'):
         if cfg.get('AsrModel','large-v3')=='turbo-int8':
             result+=json.loads((ROOT/'audio-turbo-files.json').read_text())
-        else:result += [e for e in entries if e['path'].startswith('whisper/')]
+        else:result += [e for e in entries if e['path'].startswith('whisper/') and ('GpuUuids' not in cfg or e['path']!='whisper/large-v3.pt')]
     return result
 
 def validate_config(cfg, vram_mib):
-    choices = catalog()
+    choices = catalog(cfg)
+    check_assignments(cfg)
     if cfg['WslRamGiB'] not in (16,24,28,32): raise ValueError('Ungültiges RAM-Limit.')
     if local_role(cfg,'llm') and cfg['DefaultModel'] not in cfg['Models']: raise ValueError('Standardmodell fehlt.')
     if cfg['AudioCache'] not in ('ram','disk'): raise ValueError('Ungültiger Audiocache.')
     if cfg.get('ServerRole','full') not in ('full','asr','llm','llm_diar','diar'): raise ValueError('Ungültige Serverrolle.')
     if cfg.get('AsrModel','large-v3') not in ('large-v3','turbo-int8'): raise ValueError('Ungültiges Whisper-Modell.')
     if not enabled_roles(cfg): raise ValueError('Mindestens ein Dienst muss aktiv sein.')
-    if vram_mib < 7936:
+    if 'GpuUuids' not in cfg and vram_mib < 7936:
         if cfg.get('ParallelModel') or not cfg.get('AsrOnDemand',False) or cfg.get('DiarizationMode')!='serial':
             raise ValueError('Unter 8 GB VRAM verschärft seriell mit serieller Sprechertrennung wählen.')
         if local_role(cfg,'asr') and cfg.get('AsrModel')!='turbo-int8':
@@ -117,19 +132,23 @@ def validate_config(cfg, vram_mib):
         item = choices[key]
         profile = cfg['Profiles'][key]
         if profile['Mode'] not in ('serial','parallel'): raise ValueError('Ungültige Betriebsart.')
-        minimum = item['serial_vram_mib'] if profile['Mode']=='serial' else item['parallel_vram_mib']
-        if minimum is None or vram_mib < minimum: raise ValueError('GPU reicht für ausgewähltes Profil nicht: '+key)
+        if 'GpuUuids' not in cfg:
+            minimum = item['serial_vram_mib'] if profile['Mode']=='serial' else item['parallel_vram_mib']
+            if minimum is None or vram_mib < minimum: raise ValueError('GPU reicht für ausgewähltes Profil nicht: '+key)
         if cfg['WslRamGiB']<item.get('ram_audio_min_wsl_gib',0) and cfg['AudioCache']!='disk':
             raise ValueError(item['label']+' benötigt bei diesem WSL-RAM-Limit den Whisper-SSD-Sparmodus.')
     return cfg
+
+def host_ram():
+    return int(next(line.split()[1] for line in Path('/proc/meminfo').read_text().splitlines() if line.startswith('MemTotal:')))*1024
+
 
 def hardware(gpu):
     smi = shutil.which('nvidia-smi') or '/usr/lib/wsl/lib/nvidia-smi'
     raw = capture([smi,'-i',gpu,'--query-gpu=name,memory.total,compute_cap,driver_version','--format=csv,noheader,nounits'])
     name, size, cc, driver = [s.strip() for s in raw.split(',')]
     if float(cc)<7.5: raise ValueError('CUDA 13 benötigt für diesen Installer Compute Capability 7.5 oder neuer (RTX 20-Serie oder neuer).')
-    memory=int(next(line.split()[1] for line in Path('/proc/meminfo').read_text().splitlines() if line.startswith('MemTotal:')))*1024
-    return dict(name=name,vram_mib=int(size),compute_capability=cc,driver=driver,ram_bytes=memory)
+    return dict(name=name,vram_mib=int(size),compute_capability=cc,driver=driver,ram_bytes=host_ram())
 
 def check_memory(cfg,hw):
     if hw['ram_bytes'] < (cfg['WslRamGiB']-1)*1024**3:
@@ -162,7 +181,7 @@ def prepare_host():
 
 def import_models(cfg):
     source=Path(cfg['LinuxModelSource'])
-    entries=[f for key in cfg['Models'] for f in catalog()[key]['files']]
+    entries=[f for key in cfg['Models'] for f in catalog(cfg)[key]['files']]
     entries+=audio_files(cfg)
     for entry in entries:
         relative=Path(entry['path'])
@@ -209,7 +228,7 @@ def import_models(cfg):
     if cfg.get('ModelImportId'):
         save('model-import.json',dict(run_id=cfg['ModelImportId'],verify_model_files=cfg.get('VerifyModelFiles',True),files=[dict(path=e['path'],bytes=e['bytes']) for e in entries]))
 
-def install_audio():
+def install_audio(cfg=None):
     from locked_dependencies import install_locked
     env=dict(os.environ,HF_HUB_DISABLE_XET='1',PIP_DISABLE_PIP_VERSION_CHECK='1',PYANNOTE_METRICS_ENABLED='0')
     python=ensure_python(BASE/'python/cpython312')
@@ -218,7 +237,9 @@ def install_audio():
         ensure_venv(python,venv)
         install_locked(py, ROOT/'dependency-locks'/('linux-'+lock_role+'-py312.txt'),
                        STATE/(role+'-dependencies.json'), run, env)
-        run([py,'-c','import torch; assert torch.cuda.is_available(), "CUDA fehlt"; print(torch.cuda.get_device_name(0))'],env=env)
+        if cfg is None or local_role(cfg, lock_role):
+            check_env = dict(env, CUDA_VISIBLE_DEVICES=cfg['GpuUuids'][lock_role]) if cfg and 'GpuUuids' in cfg else env
+            run([py,'-c','import torch; assert torch.cuda.is_available(), "CUDA fehlt"; print(torch.cuda.get_device_name(0))'],env=check_env)
     from managed_update import replace_tree
     replace_tree(ROOT/'runtime',APP,'serial_server.py')
     scripts=BASE/'scripts';scripts.mkdir(exist_ok=True)
@@ -256,27 +277,31 @@ def build_llama(hw):
     run([BASE/'bin/llama-cli','--list-devices'],env=env); save('llama-build.json',identity)
 
 def runtime_settings(cfg,hw):
+    choices = catalog(cfg)
     profiles={}
     for key in cfg['Models']:
-        item=catalog()[key]
+        item=choices[key]
         profiles[item['quality']]=dict(item['profile'],path=str(BASE/'models'/item['files'][0]['path']),
                                       label=item['label'],mode=cfg['Profiles'][key]['Mode'],
-                                      parallel_vram_mib=item['parallel_vram_mib'],fallbacks=item.get('fallbacks',
+                                      parallel_vram_mib=item.get('parallel_vram_mib'),fallbacks=item.get('fallbacks',
                                       {'basis':[],'gruendlich':['basis'],'sehr_gruendlich':['gruendlich','basis']}.get(item['quality'],[])))
     server=dict(tier=round(hw['vram_mib']/1024),host='127.0.0.1',port=8185,gpu_index=cfg['GpuIndex'],
-                default_quality=catalog()[cfg['DefaultModel']]['quality'] if local_role(cfg,'llm') else 'auto',llama_binary=str(BASE/'bin/llama-server'),
+                default_quality=choices[cfg['DefaultModel']]['quality'] if local_role(cfg,'llm') else 'auto',llama_binary=str(BASE/'bin/llama-server'),
                 profiles=profiles,prompt_path=str(CONFIG/'prompt_documentation.txt'),control_dir='/run/kienzledoku-commander',
                 diar_control_dir='/run/kienzledoku-commander-diar',max_pending=4,max_remembered=8,max_payload_mib=512,
                 load_timeout=600,backend_timeout=7200,queue_timeout=1800)
+    if 'GpuUuids' in cfg:
+        server['gpu_uuids'] = cfg['GpuUuids']
+        server['tier'] = max(1, server['tier'])
     if 'ParallelModel' in cfg:
-        server['resident_quality']=catalog()[cfg['ParallelModel']]['quality'] if cfg['ParallelModel'] else ''
+        server['resident_quality']=choices[cfg['ParallelModel']]['quality'] if cfg['ParallelModel'] else ''
     server.update(asr_model_path=str(BASE/'models'/('whisper-turbo' if cfg.get('AsrModel')=='turbo-int8' else 'whisper')),diar_model_path=str(BASE/'models/pyannote'))
     server.update(auth_enabled=cfg.get('AuthEnabled', True), asr_on_demand=cfg.get('AsrOnDemand', False),
                   diarization_mode=cfg.get('DiarizationMode'),
                   enabled_fields=cfg.get('EnabledFields', ['anamnese','befund','therapie','prozedere']),
                   remote_llm_url=cfg.get('RemoteLlmUrl', ''),remote_diar_url=cfg.get('RemoteDiarUrl',''),enabled_roles=enabled_roles(cfg))
     if 'QualityModels' in cfg and local_role(cfg,'llm'):
-        mapping={q:catalog()[key]['quality'] for q,key in cfg['QualityModels'].items() if key in cfg['Models']}
+        mapping={q:choices[key]['quality'] for q,key in cfg['QualityModels'].items() if key in cfg['Models']}
         if not mapping: raise ValueError('Keine aktive Modellstufe gewählt.')
         server['quality_models']=mapping
         server['default_quality']=next((q for q,k in cfg['QualityModels'].items() if k==cfg['DefaultModel']),next(iter(mapping)))
@@ -318,7 +343,6 @@ Slice=kienzledoku-ai.slice
 Environment=PYTHONPATH={APP}
 Environment=PYTHONUNBUFFERED=1
 Environment=DIARIZATION_MAX_BYTES=268435456
-Environment=CUDA_VISIBLE_DEVICES={cfg['GpuIndex']}
 Environment=HF_HOME={BASE}/models/huggingface
 Environment=HF_HUB_OFFLINE=1
 Environment=PYANNOTE_METRICS_ENABLED=0
@@ -336,11 +360,16 @@ PrivateTmp=true
 StandardOutput=null
 StandardError=journal
 '''
+    devices = cfg.get('GpuUuids', {})
+    def gpu_env(role):
+        device = devices.get(role, cfg['GpuIndex'])
+        return f'Environment=CUDA_VISIBLE_DEVICES={device}\n'
+
     diar=f'''[Unit]
 Description=Kienzledoku pyannote worker
 After=network.target
 [Service]
-{shared}WorkingDirectory={BASE}
+{shared}{gpu_env('diar')}WorkingDirectory={BASE}
 Environment=DIARIZATION_HOST=127.0.0.1
 Environment=DIARIZATION_PORT=8183
 Environment=DIARIZATION_DEVICE=cuda:0
@@ -353,14 +382,16 @@ ExecStartPost=/usr/bin/python3 {APP}/wait_worker.py /run/kienzledoku-commander-d
 '''
     asr_after=UNITS[2] if local_role(cfg,'diar') else 'network.target'
     asr_requires=UNITS[2] if local_role(cfg,'diar') else ''
-    asr_exec=(f'{BASE}/python/asr-venv/bin/python {APP}/turbo_asr.py' if cfg.get('AsrModel')=='turbo-int8' else f'{BASE}/python/asr-venv/bin/wlk --backend faster-whisper --backend-policy simulstreaming --language de --host 127.0.0.1 --port 8179 --frame-threshold 25 --pcm-input --model-path {BASE}/models/whisper')
+    int8_worker = 'GpuUuids' in cfg or cfg.get('AsrModel')=='turbo-int8'
+    asr_variant = 'whisper-turbo' if cfg.get('AsrModel')=='turbo-int8' else 'whisper'
+    asr_exec=(f'{BASE}/python/asr-venv/bin/python {APP}/turbo_asr.py' if int8_worker else f'{BASE}/python/asr-venv/bin/wlk --backend faster-whisper --backend-policy simulstreaming --language de --host 127.0.0.1 --port 8179 --frame-threshold 25 --pcm-input --model-path {BASE}/models/whisper')
     asr=f'''[Unit]
 Description=Kienzledoku Whisper worker
 After={asr_after}
 Requires={asr_requires}
 [Service]
-{shared}Environment=KIENZLEDOKU_SERIAL_ASR_CPU_STAGE={0 if cfg.get('AsrModel')=='turbo-int8' else 1}
-Environment=KIENZLEDOKU_WHISPER_MODEL={BASE}/models/whisper-turbo
+{shared}{gpu_env('asr')}Environment=KIENZLEDOKU_SERIAL_ASR_CPU_STAGE={0 if int8_worker else 1}
+Environment=KIENZLEDOKU_WHISPER_MODEL={BASE}/models/{asr_variant}
 Environment=KIENZLEDOKU_COMMANDER_CONTROL_DIR=/run/kienzledoku-commander
 RuntimeDirectory=kienzledoku-commander
 RuntimeDirectoryMode=0700
@@ -368,12 +399,14 @@ ExecStart={asr_exec}
 ExecStartPost=/usr/bin/python3 {APP}/wait_worker.py /run/kienzledoku-commander/whisper.sock
 '''
     dependencies=' '.join(selected_units(cfg)[1:])
+    release_env = f'Environment=KIENZLEDOKU_LINUX_RELEASE={VERSION}\n' if 'GpuUuids' in cfg else ''
+    control_directory = '' if local_role(cfg,'asr') else 'RuntimeDirectory=kienzledoku-commander\nRuntimeDirectoryMode=0700\n'
     commander=f'''[Unit]
 Description=kienzledoku Server {VERSION}
 After=network.target {dependencies}
 Requires={dependencies}
 [Service]
-{shared}WorkingDirectory={APP}
+{shared}{gpu_env('llm')}{release_env}{control_directory}WorkingDirectory={APP}
 EnvironmentFile={token_file}
 ExecStart=/usr/bin/python3 {APP}/serial_server.py --config {CONFIG}/installer.json
 '''

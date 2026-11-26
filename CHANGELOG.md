@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## 1.8.4 — Linux
+
+- Separate GPU-Auswahl für Whisper, pyannote und LLM mit dauerhafter Zuordnung per Geräte-UUID.
+- Large v3 und Large v3 Turbo stehen in INT8/FP32 auf allen unterstützten Karten zur Wahl. Der Linux-Katalog ergänzt Gemma 4 E4B QAT Q4_0.
+- Die Modellliste zeigt gemessenen VRAM-Bedarf und markiert Überschreitungen der physischen Kartengröße. Die Entscheidung über Modelle und Speicherbetrieb liegt beim Benutzer. [VRAM-Rechner](https://kienzledoku.de/benchmarks.html#vram)
+
 ## 1.8.3 — macOS, Windows und Linux
 
 - In den Record-Einstellungen öffnet „Testpatient öffnen“ die fiktive Akte von Toni Testpatient. Das Diktat lässt sich über den eingerichteten Commander transkribieren und dokumentieren. Die Testsitzung greift nicht auf T2med zu.

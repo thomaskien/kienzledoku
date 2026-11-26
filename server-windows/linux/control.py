@@ -12,7 +12,7 @@ import urllib.request
 
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
-from install_server import BASE,STATE,CONFIG,UNITS,hardware,validate_config,check_memory,selected_units
+from install_server import BASE,STATE,CONFIG,UNITS,local_role,selected_hardware,validate_config,check_memory,selected_units
 from systemd_start import start_unit
 
 def execute(action):
@@ -20,9 +20,8 @@ def execute(action):
         raise ValueError('Nur als root auf dem nativen Server oder in kienzledoku-server ausführen.')
     if action=='start':
         cfg=json.loads((STATE/'windows-config.json').read_text())
-        hw=hardware(cfg['GpuIndex']);validate_config(cfg,hw['vram_mib']);check_memory(cfg,hw)
-        identity=json.loads((STATE/'llama-build.json').read_text())
-        if identity['compute_capability']!=hw['compute_capability']:
+        hw=selected_hardware(cfg);validate_config(cfg,hw['vram_mib']);check_memory(cfg,hw)
+        if local_role(cfg, 'llm') and json.loads((STATE/'llama-build.json').read_text())['compute_capability']!=hw['compute_capability']:
             raise ValueError('GPU-Architektur geändert. Installer zur Reparatur erneut ausführen.')
         start_unit(UNITS[0])
         token=(CONFIG/'token.env').read_text().splitlines()[0].split('=',1)[1]

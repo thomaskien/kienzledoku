@@ -177,8 +177,8 @@ class LinuxInstaller144Tests(unittest.TestCase):
 
     def test_server_questions_accept_mocked_rtx3090_and_input(self):
         def answer(label, default=""):
-            if label == "GPU-Index":
-                return "0"
+            if label.startswith("Whisper-Modell"):
+                return "large-v3"
             if label.startswith("Zu installierende Modelle"):
                 return "qwen4-q4"
             if label.startswith("Anderer Commander"):
@@ -192,7 +192,7 @@ class LinuxInstaller144Tests(unittest.TestCase):
 
         with mock.patch.object(
                 linux_cli.subprocess, "check_output",
-                return_value="0, NVIDIA GeForce RTX 3090, 24576\n"), \
+                return_value="0, GPU-aaaaaaaa-0000-4000-8000-aaaaaaaaaaaa, NVIDIA GeForce RTX 3090, 24576\n"), \
                 mock.patch.object(linux_cli, "ask", side_effect=answer), \
                 mock.patch.object(linux_cli, "yes", side_effect=choose), \
                 mock.patch.object(linux_cli, "prompt_edit", return_value="synthetic prompt"), \

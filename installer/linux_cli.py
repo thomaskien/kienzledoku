@@ -18,7 +18,12 @@ from kienzledoku_document import DOCUMENT_LABELS
 from kienzledoku_product_key import production_build
 from installer.linux_uninstall import Uninstaller
 from kienzledoku_linux_runtime import ubuntu_version
-VERSION='1.8.3'
+sys.path.insert(0, str(ROOT/'server-windows/linux'))
+from native_gpu import gpu_inventory, local_role, native_catalog, primary_gpu
+
+VERSION=(ROOT/'linux/VERSION').read_text().strip()
+VRAM_CALCULATOR='https://kienzledoku.de/benchmarks.html#vram'
+GPU_ROLES={'asr':'Whisper', 'diar':'pyannote', 'llm':'LLM'}
 GRADES=('basis','gruendlich','sehr_gruendlich')
 GRADE_LABELS={'basis':'Basis','gruendlich':'Gründlich','sehr_gruendlich':'Sehr gründlich'}
 DIARIZATION_MODES={'resident':'Immer geladen','with_asr':'Zusammen mit Whisper','serial':'Seriell – nach Whisper, vor dem LLM'}
@@ -65,42 +70,80 @@ def token_answer(label,existing='',optional=False):
     if value=='-' and optional:return ''
     return value or existing
 
-def operating_answers(catalog,selected,vram,previous):
-    parallel_choices=[key for key in selected if catalog[key].get('parallel_vram_mib') is not None
-                      and catalog[key]['parallel_vram_mib']<=vram]
-    saved=previous.get('ParallelModel')
+def gpu_choices(cfg, previous):
+    roles = [key for key in GPU_ROLES if local_role(cfg, key)]
+    if not roles:
+        return {}, {}
+    cards = gpu_inventory()
+    by_index = {str(card['index']): uid for uid, card in cards.items()}
+    for card in cards.values():
+        print(f"GPU {card['index']} — {card['name']} ({card['total']} MiB physisch)")
+    chosen = {}
+    for role in roles:
+        saved = previous.get('GpuUuids', {}).get(role)
+        default = by_index.get(str(previous.get('GpuIndex'))) if saved is None else saved
+        missing = (saved is not None and saved not in cards) or (saved is None and 'GpuIndex' in previous and default is None)
+        if missing:
+            print(f'Bisherige GPU für {GPU_ROLES[role]} fehlt. Bitte neu zuordnen.')
+        if len(cards) == 1 and not missing:
+            chosen[role] = next(iter(cards))
+        else:
+            index = str(cards[default]['index']) if default in cards else ''
+            while True:
+                answer = ask('GPU-Index für '+GPU_ROLES[role], index)
+                if answer in by_index:
+                    chosen[role] = by_index[answer]
+                    break
+                print('Bitte einen angezeigten GPU-Index eingeben.')
+        print(f"{GPU_ROLES[role]} auf GPU {cards[chosen[role]]['index']} — {cards[chosen[role]]['name']}")
+    return cards, chosen
+
+
+def vram_hint(reference, model, card):
+    peak = reference.get(model)
+    if peak is None:
+        return 'VRAM-Bedarf unbestätigt'
+    message = f"gemessene Prozessspitze {peak} MiB · GPU {card['index']}: {card['total']} MiB physisch"
+    if peak > card['total']:
+        message += ' — ÜBERSTEIGT den physischen VRAM; weiterhin auswählbar'
+    return message
+
+
+def operating_answers(catalog, selected, previous):
+    if not selected:
+        return ''
+    saved = previous.get('ParallelModel')
     if saved is None:
-        saved=next((key for key,profile in previous.get('Profiles',{}).items() if profile.get('Mode')=='parallel'),'')
-    parallel=''
-    if parallel_choices:
-        print('\nModellbetrieb: seriell spart Grafikspeicher; parallel hält ein ausgewähltes LLM neben Whisper bereit.')
-        default='parallel' if saved in parallel_choices else 'seriell'
-        if saved and saved not in parallel_choices:
-            print('Das bisherige Parallelmodell ist für diese Auswahl/GPU nicht verfügbar. Vorgabe: seriell.')
-        while True:
-            mode=ask('Modellbetrieb: seriell / parallel',default).lower()
-            if mode in ('seriell','serial','parallel'): break
-            print('Bitte seriell oder parallel wählen.')
-        if mode=='parallel':
-            if len(parallel_choices)==1:
-                parallel=parallel_choices[0]
-                print('Parallel vorgehaltenes Modell: '+catalog[parallel]['label'])
-            else:
-                for key in parallel_choices: print(key+' — '+catalog[key]['label'])
-                while True:
-                    parallel=ask('Parallel vorgehaltenes Modell',saved if saved in parallel_choices else parallel_choices[0])
-                    if parallel in parallel_choices: break
-                    print('Bitte ein für diese GPU freigegebenes Modell aus der Liste wählen.')
-    else:
-        print('\nModellbetrieb: seriell. Für die gewählten Modelle ist auf dieser GPU kein Parallelprofil freigegeben.')
-        for key in selected:
-            minimum=catalog[key].get('parallel_vram_mib')
-            print(catalog[key]['label']+(': kein Parallelprofil hinterlegt.' if minimum is None else
-                ': Parallelprofil benötigt '+str(minimum)+' MiB; erkannt wurden '+str(vram)+' MiB.'))
-    print('Whisper auf Abruf: Laden beim ersten Audioblock; nach dem Entladen nicht erneut vorladen.')
-    print('Zusammen mit seriellem Modellbetrieb ist dies der verschärft serielle Modus.')
-    on_demand=yes('Whisper erst bei Bedarf laden (verschärft seriell)?',previous.get('AsrOnDemand',True))
-    return parallel,on_demand
+        saved = next((key for key, profile in previous.get('Profiles', {}).items()
+                      if profile.get('Mode') == 'parallel'), '')
+    while True:
+        mode = ask('Modellbetrieb: seriell / parallel', 'parallel' if saved in selected else 'seriell').lower()
+        if mode in ('seriell', 'serial'):
+            return ''
+        if mode == 'parallel':
+            if len(selected) == 1:
+                return selected[0]
+            for key in selected:
+                print(key+' — '+catalog[key]['label'])
+            while True:
+                model = ask('Parallel vorgehaltenes Modell', saved if saved in selected else '')
+                if model in selected:
+                    return model
+                print('Bitte ein ausgewähltes Modell eingeben.')
+        print('Bitte seriell oder parallel wählen.')
+
+
+def remote_address(label, previous):
+    from urllib.parse import urlsplit
+    value = ask(label + ' (optional; - = entfernen)', previous)
+    if value in ('', '-'):
+        return ''
+    url = urlsplit(value)
+    if (url.scheme not in ('http','https') or not url.hostname or not url.port
+            or url.username or url.password or url.path not in ('','/') or url.query or url.fragment):
+        raise ValueError('Ungültige Commander-Adresse.')
+    return value
+
 
 def ask(label,default=''):
     value=input(label+(' ['+str(default)+']' if default!='' else '')+': ').strip()
@@ -134,28 +177,29 @@ def prompt_edit(value):
 
 def server_answers():
     previous=previous_server_settings()
-    catalog=json.loads((ROOT/'server-windows/models.json').read_text())
+    catalog=native_catalog(ROOT/'server-windows')
+    reference=json.loads((ROOT/'server-windows/linux/vram-reference.json').read_text())
     print('\nLokaler Server: NVIDIA Turing (GTX 16 / RTX 20) oder neuer, ab 4 GB VRAM.')
     role=ask('Serverdienste: full / asr / llm / llm_diar / diar',previous.get('ServerRole','full'))
     if role not in ('full','asr','llm','llm_diar','diar'): raise ValueError('Ungültige Serverrolle.')
     print('Commander-Adressen beispielsweise http://10.0.83.140:8185')
-    rows=subprocess.check_output(['nvidia-smi','--query-gpu=index,name,memory.total','--format=csv,noheader,nounits'],text=True).strip().splitlines()
-    print('\n'.join(rows))
-    indices=[int(row.split(',')[0]) for row in rows]
-    saved_gpu=previous.get('GpuIndex')
-    gpu=int(ask('GPU-Index',saved_gpu if saved_gpu in indices else indices[0]))
-    vram=int(next(row.rsplit(',',1)[1] for row in rows if int(row.split(',')[0])==gpu))
+    remote=remote_address('Anderer Commander für LLM', previous.get('RemoteLlmUrl',''))
+    remote_diar=remote_address('Anderer Commander für Sprechertrennung', previous.get('RemoteDiarUrl',''))
+    location = dict(ServerRole=role, RemoteLlmUrl=remote, RemoteDiarUrl=remote_diar)
+    cards, assignments = gpu_choices(location, previous)
+    device = primary_gpu({'GpuUuids':assignments})
+    gpu_index = cards[device]['index'] if device else 0
+    print('VRAM-Rechner: '+VRAM_CALCULATOR)
+    print('Referenzwerte je Modell bei angegebenem Kontext. Gemeinsam geladene Dienste und der Desktop benötigen zusätzlich Speicher.')
     selected=[];mapping={}
-    if role in ('full','llm','llm_diar'):
-        eligible={k:v for k,v in catalog.items() if v['serial_vram_mib']<=vram}
-        if not eligible: raise ValueError('Kein freigegebenes Modell für diese GPU.')
-        for key,m in eligible.items(): print(key+' — '+m['label']+' ('+GRADE_LABELS[m['grade']]+')')
-        previous_models=previous.get('Models')
-        selected_default=','.join(k for k in (previous_models if previous_models else DEFAULTS.values()) if k in eligible)
-        if not selected_default:selected_default=','.join(k for k in DEFAULTS.values() if k in eligible)
+    if 'llm' in assignments:
+        card = cards[assignments['llm']]
+        for key, model in catalog.items():
+            print(f"{key} — {model['label']} ({GRADE_LABELS[model['grade']]}, {model['profile']['context']} Token) · {vram_hint(reference,key,card)}")
+        selected_default=','.join(k for k in previous.get('Models', []) if k in catalog)
         while True:
             selected=[k.strip() for k in ask('Zu installierende Modelle, durch Komma getrennt',selected_default).split(',')]
-            if selected and len(set(selected))==len(selected) and all(k in eligible for k in selected): break
+            if selected and len(set(selected))==len(selected) and all(k in catalog for k in selected): break
             print('Bitte eindeutige Modell-IDs aus der Liste wählen.')
         print('\nModelle den Verarbeitungsstufen zuordnen:')
         print('Enter übernimmt das angezeigte Modell. Weitere installierte Modelle bleiben zum späteren Umschalten verfügbar.')
@@ -172,34 +216,31 @@ def server_answers():
                 chosen=ask(label+' — aktives Modell ('+', '.join(options)+')',saved if saved in options else options[0])
                 if chosen in options: mapping[grade]=chosen;break
                 print('Bitte eine der oben für '+label+' angezeigten Modell-IDs wählen.')
-    parallel,on_demand=operating_answers(catalog,selected,vram,previous)
+    parallel=operating_answers(catalog,selected,previous)
+    on_demand=previous.get('AsrOnDemand',True)
+    if 'asr' in assignments:
+        on_demand=yes('Whisper erst bei Bedarf laden?',on_demand)
     old_fields=previous.get('EnabledFields',('anamnese','befund','therapie','prozedere'))
     fields=[f for f in FIELDS if yes('Feld '+DOCUMENT_LABELS[f]+' verwenden?',f in old_fields)]
     if not fields: raise ValueError('Mindestens ein Feld auswählen.')
-    print('\nSpeichernutzung der Sprechertrennung:')
-    for key,label in DIARIZATION_MODES.items(): print(key+' — '+label)
-    print('Zusammen mit Whisper folgt dessen Ladezustand; seriell gibt den GPU-Speicher zwischen den Schritten frei.')
-    print('Immer geladen benötigt zusätzlich zum LLM GPU-Speicher. Bei knappem VRAM seriell wählen.')
-    while True:
-        old_diar=previous.get('DiarizationMode') or ('resident' if previous.get('ParallelModel') else 'serial')
-        diarization_mode=ask('Sprechertrennung: resident / with_asr / serial',old_diar if old_diar in DIARIZATION_MODES else 'serial')
-        if diarization_mode in DIARIZATION_MODES: break
-        print('Bitte resident, with_asr oder serial wählen.')
-    asr_model=ask('Whisper-Modell: large-v3 / turbo-int8',previous.get('AsrModel','turbo-int8' if vram<7936 else 'large-v3'))
-    if asr_model not in ('large-v3','turbo-int8'): raise ValueError('Ungültiges Whisper-Modell.')
+    diarization_mode = previous.get('DiarizationMode') or 'serial'
+    if 'diar' in assignments:
+        print('pyannote Community-1 · '+vram_hint(reference,'pyannote',cards[assignments['diar']]))
+        for key,label in DIARIZATION_MODES.items():
+            print(key+' — '+label)
+        while True:
+            diarization_mode=ask('Sprechertrennung: resident / with_asr / serial',diarization_mode)
+            if diarization_mode in DIARIZATION_MODES: break
+            print('Bitte resident, with_asr oder serial wählen.')
+    asr_model = previous.get('AsrModel', '')
+    if 'asr' in assignments:
+        for key, label in [('large-v3','Whisper Large v3'), ('turbo-int8','Whisper Large v3 Turbo')]:
+            print(f"{key} — {label} INT8/FP32 · {vram_hint(reference,key,cards[assignments['asr']])}")
+        while True:
+            asr_model=ask('Whisper-Modell: large-v3 / turbo-int8',previous.get('AsrModel',''))
+            if asr_model in ('large-v3','turbo-int8'): break
+            print('Bitte large-v3 oder turbo-int8 wählen.')
     prompt=prompt_edit(previous.get('PromptText') or (ROOT/'prompt_documentation.txt').read_text())
-    remote=ask('Anderer Commander für LLM (optional; - = entfernen)',previous.get('RemoteLlmUrl',''))
-    if remote=='-':remote=''
-    if remote:
-        from urllib.parse import urlsplit
-        u=urlsplit(remote)
-        if u.scheme not in ('http','https') or not u.hostname or not u.port or u.username or u.path not in ('','/') or u.query or u.fragment: raise ValueError('Ungültige LLM-Commander-Adresse.')
-    remote_diar=ask('Anderer Commander für Sprechertrennung (optional; - = entfernen)',previous.get('RemoteDiarUrl',''))
-    if remote_diar=='-':remote_diar=''
-    if remote_diar:
-        from urllib.parse import urlsplit
-        u=urlsplit(remote_diar)
-        if u.scheme not in ('http','https') or not u.hostname or not u.port or u.username or u.password or u.path not in ('','/') or u.query or u.fragment: raise ValueError('Ungültige Diarisierungs-Commander-Adresse.')
     auth=yes('Commander-Zugang mit Token schützen?',previous.get('AuthEnabled',False))
     old_tokens=previous_server_tokens() if auth or remote or remote_diar else {}
     token=token_answer('Commander-Token',old_tokens.get('KIENZLEDOKU_COMMANDER_TOKEN','')) if auth else ''
@@ -227,16 +268,22 @@ def server_answers():
         budget=previous['WslRamGiB']
     default_model=previous.get('DefaultModel')
     if default_model not in mapping.values():default_model=next(iter(mapping.values()),'')
-    cfg=dict(Version=VERSION,ServerRole=role,AsrModel=asr_model,RemoteDiarUrl=remote_diar,Models=selected,DefaultModel=default_model,QualityModels=mapping,
+    cfg=dict(Version=VERSION,ServerRole=role,AsrModel=asr_model or 'large-v3',RemoteDiarUrl=remote_diar,Models=selected,DefaultModel=default_model,QualityModels=mapping,
         Profiles={k:dict(Mode='parallel' if k==parallel else 'serial') for k in selected},ParallelModel=parallel,AudioCache=previous.get('AudioCache','ram'),WslRamGiB=budget,
-        GpuIndex=gpu,EnabledFields=fields,PromptText=prompt,AuthEnabled=auth,AsrOnDemand=on_demand,DiarizationMode=diarization_mode,RemoteLlmUrl=remote,
+        GpuUuids=assignments,GpuIndex=gpu_index,EnabledFields=fields,PromptText=prompt,AuthEnabled=auth,AsrOnDemand=on_demand,DiarizationMode=diarization_mode,RemoteLlmUrl=remote,
         VerifyModelFiles=previous.get('VerifyModelFiles',True),ForceModelVerification=False)
     for key in selected:
         if budget<catalog[key].get('ram_audio_min_wsl_gib',0): cfg['AudioCache']='disk'
     cfg['NativeBind']='0.0.0.0' if yes('Commander im lokalen Netzwerk anbieten?',previous.get('NativeBind')=='0.0.0.0') else '127.0.0.1'
-    print('\nModellbetrieb: '+('parallel — '+catalog[parallel]['label'] if parallel else 'seriell'))
-    print('Whisper: '+('erst bei Bedarf laden' if on_demand else 'beim Dienststart laden'))
-    print('Sprechertrennung: '+DIARIZATION_MODES[diarization_mode])
+    if 'llm' in assignments:
+        print('\nModellbetrieb: '+('parallel — '+catalog[parallel]['label'] if parallel else 'seriell'))
+    for role_id, uid in assignments.items():
+        card = cards[uid]
+        print(f"{GPU_ROLES[role_id]}: GPU {card['index']} — {card['name']} ({card['total']} MiB)")
+    if 'asr' in assignments:
+        print('Whisper: '+asr_model+' INT8/FP32 · '+('erst bei Bedarf laden' if on_demand else 'beim Dienststart laden'))
+    if 'diar' in assignments:
+        print('Sprechertrennung: '+DIARIZATION_MODES[diarization_mode])
     for grade,key in mapping.items():print(GRADE_LABELS[grade]+': '+catalog[key]['label'])
     return cfg,hf,token,remote_token,remote_diar_token
 
@@ -256,6 +303,8 @@ def configure_client(local,token):
 
 def self_test():
     required=['kienzledoku.py','installer/linux_server.py','installer/linux_uninstall.py','linux/install_client.sh','server-windows/linux/install_server.py','server-windows/models.json','prompt_documentation.txt','native/KienzledokuWindowLinux.c','build_native_window_linux.sh']
+    required += ['server-windows/linux/native-models.json','server-windows/linux/native_gpu.py',
+                 'server-windows/linux/vram-reference.json','server-windows/linux/runtime/turbo_asr.py']
     for name in required:
         if not (ROOT/name).is_file(): raise ValueError('Datei fehlt: '+name)
     for path in [ROOT/'installer/linux_cli.py',ROOT/'installer/linux_server.py',ROOT/'installer/linux_uninstall.py']:
@@ -313,7 +362,7 @@ def main():
     choice=args.components or ask('Komponenten: client / server / both',previous_components())
     if choice not in ('client','server','both'): raise ValueError('Ungültige Komponentenauswahl.')
     if args.plan:
-        print(json.dumps(dict(version=VERSION,action=action,components=choice,server='Commander / NVIDIA / seriell auf Abruf',client='Record + Connect / GTK4',changes=False),ensure_ascii=False,indent=2));return
+        print(json.dumps(dict(version=VERSION,action=action,components=choice,server='Commander / GPU je Komponente / frei wählbare Modelle',client='Record + Connect / GTK4',changes=False),ensure_ascii=False,indent=2));return
     if os.geteuid()==0 and choice in ('client','both'):
         raise ValueError('Den Desktop-Client als angemeldeter Desktop-Benutzer ausführen; root ist nur für den Server vorgesehen.')
     server=choice in ('server','both');client=choice in ('client','both')

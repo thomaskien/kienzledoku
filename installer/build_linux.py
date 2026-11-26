@@ -15,7 +15,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from installer.build_desktop import VERSION, copy
+from installer.build_desktop import copy
+from installer.linux_cli import VERSION
 from installer.product_key_build import ProductKeyBuild
 
 
@@ -39,6 +40,7 @@ def stage(output, llvm, key_file=None, go='/usr/local/bin/go'):
                  'server-windows/linux', 'server-windows/models.json', 'server-windows/audio-files.json', 'server-windows/audio-turbo-files.json',
                  'server-windows/VERSION', 'connect'):
         copy(ROOT/name, payload/name)
+    copy(ROOT/'linux/VERSION', payload/'server-windows/VERSION')
     copy(ROOT/'linux/README.md', payload/'README.md')
     copy(ROOT/'LICENSE', payload/'server-windows/LICENSE')
     (payload/'installer/__init__.py').touch()

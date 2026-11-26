@@ -1,0 +1,14 @@
+{
+  "27b-q4": 16804,
+  "9b-q4": 6460,
+  "9b-q6": 7914,
+  "gemma-e2b-qat-q4": 1690,
+  "gemma12-q8": 13066,
+  "gemma12-qat-q4": 7636,
+  "gemma26-qat-q4": 14798,
+  "gemma4-e4b-qat-q4": 3224,
+  "large-v3": 2828,
+  "pyannote": 2332,
+  "qwen4-q4": 3722,
+  "turbo-int8": 1456
+}

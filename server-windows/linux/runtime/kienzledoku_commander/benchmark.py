@@ -2,6 +2,7 @@
 from pathlib import Path
 import re
 import json
+import os
 import subprocess
 import sys
 import time
@@ -9,7 +10,7 @@ import uuid
 
 from .errors import BackendFailure, Busy, Conflict, InvalidRequest
 
-VERSION = '1.8.3'
+VERSION = os.environ.get('KIENZLEDOKU_LINUX_RELEASE', '1.8.3')
 
 
 def choices(settings, loaded=None):
@@ -42,7 +43,7 @@ def choices(settings, loaded=None):
         if hasattr(settings,'profiles'):
             profile = settings.profiles[settings.profile_id(quality)]
             minimum = profile.get('parallel_vram_mib')
-            parallel = bool(minimum and settings.tier*1024 >= minimum)
+            parallel = getattr(settings, 'gpu_uuids', None) is not None or bool(minimum and settings.tier*1024 >= minimum)
         else:
             parallel = options.get('parallel_available', settings.persistent(quality))
         present = present_by_path.get(spec.path)

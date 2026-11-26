@@ -44,6 +44,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
+from kienzledoku_config import RECORD_VERSION
 from kienzledoku_commander_client import CommanderClient, FINALIZED_HEADER, direct_open
 
 SR = 16000
@@ -354,7 +355,7 @@ def transcribe_final_block_http(url, wav_bytes, language, api_key=None, timeout=
     headers = {
         'Accept': 'application/json',
         'Content-Type': content_type,
-        'User-Agent': 'Kienzledoku-ASR/1.8.3',
+        'User-Agent': f'Kienzledoku-ASR/{RECORD_VERSION}',
     }
     if api_key:
         headers['Authorization'] = 'Bearer ' + api_key
@@ -1076,7 +1077,7 @@ async def _run_recording(args, audio):
         args._recording_stream = stream
         stream.start()
 
-    diagnostic_print(args, '\n=== kienzledoku record 1.8.3 Final-Block-ASR ===')
+    diagnostic_print(args, f'\n=== kienzledoku record {RECORD_VERSION} Final-Block-ASR ===')
     diagnostic_print(args, 'Final-ASR:         %s' % normalize_final_asr_url(args.asr))
     diagnostic_print(args, 'Pausenschnitt:     %.2f s bestätigt' % args.pause_seconds)
     diagnostic_print(args, 'Kurze Äußerung:    Schnitt spätestens nach %.2f s Stille' % args.short_block_pause_seconds)
@@ -1244,7 +1245,7 @@ async def _run_recording(args, audio):
 
 def parse_args():
     p = argparse.ArgumentParser(
-        description='kienzledoku record 1.8.3: natürliche Pausen + residenter Final-Block-ASR + pyannote + LLM'
+        description=f'kienzledoku record {RECORD_VERSION}: natürliche Pausen + residenter Final-Block-ASR + pyannote + LLM'
     )
     p.add_argument('--asr', '--final-asr', dest='asr', default='http://127.0.0.1:8179')
     p.add_argument(

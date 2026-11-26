@@ -87,6 +87,13 @@ Zum Entfernen des Clients wählen Sie in seinen Einstellungen **Client deinstall
 
 ## Linux
 
+**Linux-Installer 1.8.4:** Sie wählen die GPU für Whisper, pyannote und das LLM getrennt.
+Large v3 und Large v3 Turbo stehen beide mit INT8/FP32 zur Wahl. Der Installer
+zeigt auch Modelle, deren gemessene Prozessspitze den physischen VRAM der gewählten
+Karte übersteigt. Für Kombinationen verwenden Sie den [VRAM-Rechner](https://kienzledoku.de/benchmarks.html#vram).
+Bei einem Update dient die bisherige GPU als Vorgabe für die lokalen Komponenten.
+Die bestätigte Zuordnung wird anhand der GPU-UUID gespeichert. [Linux-Paketanleitung](../linux/README.md)
+
 Vorgesehen für **Ubuntu 24.04 oder 26.04 LTS x86_64**. Der lokale KI-Server benötigt eine
 unterstützte NVIDIA-GPU mit Compute Capability 7.5 oder neuer (z. B. GTX 1650, RTX 20) mit mindestens 4 GiB VRAM und 20 GiB RAM,
 einen funktionierenden NVIDIA-Treiber ab Version 580 sowie Speicherplatz für die ausgewählten
@@ -180,7 +187,7 @@ bleibt sie lokal. Der Zielrechner kann die Rolle „Nur Sprechertrennung“ oder
 „Dokumentation und Sprechertrennung“ übernehmen. ASR-Audio wird unverändert mit
 seinen Pausen weitergereicht; die lokale Diarisierung wird dafür nicht geladen.
 
-Für 4 GB VRAM stehen **Gemma 4 E2B QAT Q4_0** (8.192 Kontexttoken) und das bereits
+Im gemeinsamen Installer 1.8.3 stehen für 4 GB VRAM **Gemma 4 E2B QAT Q4_0** (8.192 Kontexttoken) und das bereits
 vorhandene **Qwen3.5 4B Q4** (32.768 Kontexttoken) zur Wahl. Dazu **Whisper Large v3
 Turbo · 8 Bit**, **verschärft seriell** und **serielle Sprechertrennung** wählen.
 Andere GPU-Nutzer benötigen ebenfalls Speicher; die gesamte Kartenkapazität ist

@@ -1,4 +1,4 @@
-# kienzledoku 1.8.3 für Ubuntu 24.04/26.04 x86_64
+# kienzledoku 1.8.4 für Ubuntu 24.04/26.04 x86_64
 
 Das Archiv entpacken, ein Terminal im entpackten Ordner öffnen und ausführen:
 
@@ -31,23 +31,39 @@ eine eigene Python-Umgebung werden eingerichtet. Der Ubuntu-Schutz für
 Benutzernamensräume bleibt erhalten; nur das native Aufnahmefenster erhält das
 gezielte AppArmor-Profil. Die Aufnahme läuft ohne lokale Entwurfsablage.
 
-Server: NVIDIA mit Compute Capability 7.5 oder neuer (z. B. GTX 1650, RTX 20 oder neuer), mindestens 4 GiB VRAM und 20 GiB RAM;
-größere Modelle benötigen mehr Speicher. Ein funktionierender NVIDIA-Treiber
-wird vorausgesetzt. Der Installer zeigt die passenden Modelle, erlaubt mehrere
-Installationen und fragt aktive Stufen, Felder und Prompt ab. Der Prompt lässt
-sich mit `$EDITOR` bearbeiten oder auf Standard setzen. Ein vorhandener
-Hugging-Face-Token kann verdeckt wiederverwendet werden. Modelle werden mit den
-hinterlegten Prüfsummen geprüft. Standardmäßig ist der Commander nur lokal
-erreichbar und der Token-Schutz aus.
+Für den Server ist ein funktionierender NVIDIA-Treiber mit Compute Capability 7.5
+oder neuer erforderlich (beispielsweise GTX 1650, RTX 2070 oder RTX 3090).
 
-Whisper wird auf Anfrage geladen, vor LLM entladen und anschließend nicht
-vorgeladen. Der Commander läuft als systemd-Dienst. Status:
+Wählen Sie für Whisper, pyannote Community-1 und das LLM jeweils die GPU.
+Mehrere Dienste dürfen dieselbe Karte verwenden. Bei einer einzelnen Karte
+zeigt der Installer die Zuordnung an. Beim Update übernimmt er den bisherigen
+GPU-Index als Vorschlag für jeden lokalen Dienst. Nach der Bestätigung speichert
+er die GPU-UUIDs, damit die Dienste auch bei geänderter Nummerierung auf der
+gewählten Karte starten.
+
+Whisper Large v3 und Large v3 Turbo arbeiten beide mit CUDA INT8/FP32.
+Sie wählen das Whisper-Modell, die zu installierenden LLMs und deren Betriebsart.
+Die Liste enthält auch Gemma 4 E4B QAT Q4_0. Der Installer vergleicht die
+gemessene Prozessspitze für das jeweilige Modell mit dem physischen VRAM der
+zugewiesenen GPU. Modelle über dieser Grenze bleiben auswählbar. Auch unterhalb
+der Grenze können weitere Dienste, der Desktop oder der Treiber den verfügbaren
+Speicher einschränken. Bei Speichermangel kann der gewählte Dienst beim Laden
+oder bei der Verarbeitung scheitern.
+
+Vergleichen Sie komplette Modellkombinationen im
+[VRAM-Rechner](https://kienzledoku.de/benchmarks.html#vram). Für die Offline-Anzeige
+verwendet der Installer die Messungen vom 26. November 2026 bei dem angegebenen
+LLM-Kontext. Für Whisper Turbo stammt die Prozessspitze von der GTX 1660 SUPER,
+für Large und pyannote von der RTX 3090 (pyannote mit 2.048 MiB Allocator-Budget).
+Die Modelle werden beim Download anhand der hinterlegten Prüfsummen geprüft.
+
+Der Commander läuft als systemd-Dienst. Den Status zeigt
 `systemctl status kienzledoku-commander`.
 
 T2med-Aktivierung: **Drittanbieter-Zugriffe verwalten → Per Produktcode aktivieren →
 Produktcode `kienzledoku` eingeben und bestätigen**. Danach erscheint
 **Dr. Thomas Kienzle - KienzleDoku** mit einem **grünen Statuspunkt**.
-Das Linux-Paket 1.8.3 enthält den endgültigen Hersteller-Key in kompilierten
+Das Linux-Paket 1.8.4 enthält den endgültigen Hersteller-Key in kompilierten
 Binärdateien. Für die URL den aktivierten **KienzleDoku**-Eintrag verwenden.
 Öffentliche Quellcode-Builds ohne privaten Build-Eingang verwenden weiterhin den Demo-Key. Die verlinkte GitHub-Anleitung zeigt alle Schritte mit Bildern.
 
