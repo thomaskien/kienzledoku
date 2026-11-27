@@ -14,7 +14,7 @@ import tarfile
 import tempfile
 import zipfile
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='1.8.7'
+VERSION='1.8.8'
 sys.path.insert(0,str(ROOT))
 from installer.product_key_build import ProductKeyBuild
 def run(argv,**kw): subprocess.run(list(map(str,argv)),check=True,**kw)
@@ -90,6 +90,7 @@ def main():
         for name in ('VERSION','models.json','audio-files.json','audio-turbo-files.json','ubuntu.json','README.md'):copy(ROOT/'server-windows'/name,server/('README.txt' if name=='README.md' else name))
         with tarfile.open(server/'linux-payload.tar','w') as tar:
             tar.add(ROOT/'LICENSE',arcname='LICENSE')
+            tar.add(ROOT/'linux/whisper-kienzlefon-vad.patch',arcname='whisper-kienzlefon-vad.patch')
             for file in sorted((ROOT/'server-windows/linux').rglob('*')):
                 if file.is_file() and '__pycache__' not in file.parts and file.suffix!='.pyc':tar.add(file,arcname=str(file.relative_to(ROOT/'server-windows/linux')))
             for name in ('VERSION','models.json','audio-files.json','audio-turbo-files.json'):tar.add(ROOT/'server-windows'/name,arcname=name)

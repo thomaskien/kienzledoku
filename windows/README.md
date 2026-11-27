@@ -1,6 +1,6 @@
-# kienzledoku 1.8.7 für Windows x64
+# kienzledoku 1.8.8 für Windows x64
 
-`kienzledoku-1.8.7-windows-x64-setup.exe` öffnen und **Client**, **Server** oder
+`kienzledoku-1.8.8-windows-x64-setup.exe` öffnen und **Client**, **Server** oder
 **Client und Server** wählen. Die Vorbereitung wird sofort sichtbar angezeigt;
 anschließend führt derselbe Wizard-Aufbau wie auf dem Mac durch Komponenten,
 Verbindungen, Modelle, Dokumentation und Zusammenfassung. Erst danach beginnt
@@ -21,6 +21,8 @@ Ein erforderlicher Neustart wird ausdrücklich angezeigt. Die Python-Abhängigke
 werden beim Build einschließlich Windows-spezifischer Anforderungen geprüft.
 Server: Windows 11 x64, WSL2, NVIDIA mit Compute Capability 7.5 oder neuer, mindestens 4 GiB VRAM,
 ausreichend RAM und Speicherplatz. Die KI-Modelle werden nur nach Auswahl geladen.
+
+KienzleFon kann die Sprachaktivitätserkennung im Whisper-Server für einzelne Anfragen an `/v1/asr/final-block` mit dem Formularfeld `kienzlefon_vad=true` einschalten. Bei reiner Stille liefert der Server ein leeres Transkript und `vad_no_speech=true`. Standardmäßig ist die Option aus.
 
 Bei einem Fehler zeigt der Windows-Assistent den betroffenen Schritt. Über „Fehlerdetails kopieren“ lassen sich Version und Diagnose weitergeben.
 

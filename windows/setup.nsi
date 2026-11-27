@@ -1,17 +1,17 @@
 Unicode true
 !include "x64.nsh"
-Name "kienzledoku 1.8.7"
+Name "kienzledoku 1.8.8"
 OutFile "${OUTPUT}"
 RequestExecutionLevel user
 ShowInstDetails show
 AutoCloseWindow true
 Page instfiles
-Caption "kienzledoku 1.8.7 — Vorbereitung"
+Caption "kienzledoku 1.8.8 — Vorbereitung"
 SetCompressor lzma
-VIProductVersion "1.8.7.0"
+VIProductVersion "1.8.8.0"
 VIAddVersionKey /LANG=1031 "ProductName" "kienzledoku"
-VIAddVersionKey /LANG=1031 "ProductVersion" "1.8.7"
-VIAddVersionKey /LANG=1031 "FileVersion" "1.8.7"
+VIAddVersionKey /LANG=1031 "ProductVersion" "1.8.8"
+VIAddVersionKey /LANG=1031 "FileVersion" "1.8.8"
 VIAddVersionKey /LANG=1031 "FileDescription" "Client und Server installieren"
 VIAddVersionKey /LANG=1031 "LegalCopyright" "kienzledoku"
 Section

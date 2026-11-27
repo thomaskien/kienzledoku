@@ -166,7 +166,7 @@ def cuda_bin():
 def prepare_host():
     env=dict(os.environ,DEBIAN_FRONTEND='noninteractive',PATH='/usr/lib/wsl/lib:/usr/local/cuda/bin:'+os.environ['PATH'])
     run(['apt-get','update'],env=env)
-    run(['apt-get','-o','DPkg::Lock::Timeout=300','install','-y','build-essential','cmake','ninja-build','git',
+    run(['apt-get','-o','DPkg::Lock::Timeout=300','install','-y','build-essential','cmake','ninja-build','git','patch',
          'curl','ca-certificates','python3','python3-venv','python3-pip','python3-dev','ffmpeg','sudo',
          'pkg-config','libssl-dev','libcurl4-openssl-dev','espeak-ng'],env=env)
     release=ubuntu_version()
@@ -250,7 +250,7 @@ def import_models(cfg):
     if cfg.get('ModelImportId'):
         save('model-import.json',dict(run_id=cfg['ModelImportId'],verify_model_files=cfg.get('VerifyModelFiles',True),files=[dict(path=e['path'],bytes=e['bytes']) for e in entries]))
 
-def install_audio(cfg=None):
+def install_audio(cfg=None, whisper_vad_patch=None):
     from locked_dependencies import install_locked
     env=dict(os.environ,HF_HUB_DISABLE_XET='1',PIP_DISABLE_PIP_VERSION_CHECK='1',PYANNOTE_METRICS_ENABLED='0')
     python=ensure_python(BASE/'python/cpython312')
@@ -273,8 +273,9 @@ def install_audio(cfg=None):
     run(['bash',STATE/'patch-final-block.sh'],env=dict(os.environ,KIENZLEDOKU_NO_START='1'))
     target=Path(capture([BASE/'python/asr-venv/bin/python','-c',
         'import whisperlivekit,pathlib; print(pathlib.Path(whisperlivekit.__file__).parent/"basic_server.py")']))
+    patch_args = ['--whisper-vad-patch', whisper_vad_patch] if whisper_vad_patch else []
     run([sys.executable,'-m','kienzledoku_commander.patch_workers','--whisper',target,'--diar',diar,
-         '--backup',STATE/'worker-backup'],env=dict(os.environ,PYTHONPATH=str(APP)))
+         '--backup',STATE/'worker-backup',*patch_args],env=dict(os.environ,PYTHONPATH=str(APP)))
 
 def build_llama(hw):
     source=BASE/'src/llama.cpp'; build=source/'build-kienzledoku'
@@ -463,7 +464,7 @@ def main():
             force=cfg.get('ForceModelVerification',False) and not cfg.get('ModelPreflightVerified',False),
             enabled=cfg.get('VerifyModelFiles',True))
         steps=[('Systempakete und CUDA-Toolkit',prepare_host,()),('Modelle übernehmen',import_models,(cfg,)),
-               ('Whisper und pyannote vorbereiten',install_audio,(cfg,))]
+               ('Whisper und pyannote vorbereiten',install_audio,(cfg,ROOT/'whisper-kienzlefon-vad.patch'))]
         if local_role(cfg,'llm'):
             steps.append(('llama.cpp bereitstellen und kompilieren',build_llama,(hw,)))
         steps.append(('Server konfigurieren',configure,(cfg,hw)))

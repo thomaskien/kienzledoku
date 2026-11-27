@@ -68,5 +68,5 @@ class Release181Tests(unittest.TestCase):
         f=io.BytesIO()
         with wave.open(f,'wb') as w:w.setnchannels(1);w.setsampwidth(2);w.setframerate(16000);w.writeframes(frames)
         body=b'--a\r\nContent-Disposition: form-data; name="file"; filename="synthetic.wav"\r\nContent-Type: audio/wav\r\n\r\n'+f.getvalue()+b'\r\n--a--\r\n'
-        actual,language=module.audio_input('multipart/form-data; boundary=a',body)
-        self.assertEqual(frames,actual);self.assertEqual('de',language)
+        actual,language,vad=module.audio_input('multipart/form-data; boundary=a',body)
+        self.assertEqual(frames,actual);self.assertEqual('de',language);self.assertFalse(vad)

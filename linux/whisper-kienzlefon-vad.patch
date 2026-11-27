@@ -1,0 +1,22 @@
+--- basic_server.py
++++ basic_server.py
+@@ -410 +410 @@
+-def _transcribe_final_block_sync(model, audio: np.ndarray, language: Optional[str]) -> dict:
++def _transcribe_final_block_sync(model, audio: np.ndarray, language: Optional[str], kienzlefon_vad: bool = False) -> dict:
+@@ -419 +419 @@
+-        vad_filter=False,
++        vad_filter=kienzlefon_vad,
+@@ -426,0 +427,4 @@
++
++    no_speech = kienzlefon_vad and info.duration_after_vad == 0
++    if no_speech:
++        segments_iter = ()
+@@ -453,0 +458 @@
++        **({"vad_no_speech": bool(no_speech)} if kienzlefon_vad else {}),
+@@ -466,0 +472 @@
++    kienzlefon_vad: bool = Form(default=False),
+@@ -513,0 +520 @@
++                kienzlefon_vad,
+@@ -529 +536 @@
+-            "vad_filter": False,
++            "vad_filter": kienzlefon_vad,

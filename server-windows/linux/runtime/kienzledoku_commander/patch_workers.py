@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import subprocess
 import tempfile
 
 HASHES = {
@@ -15,6 +16,10 @@ HASHES = {
 
 
 PATCH_REVISION = "audit-20261116"
+VAD_REVISION = "kienzlefon-vad-1"
+VAD_BASE = "7f216db4a9e460c052a49ea58c8ce2a5a587693af6f7242d39a59eeef8870651"
+VAD_HOOKED = "877c718f9fc7ceb0a25de8b30c009531fa0feae66edc818c6aeb44004d072787"
+STOCK_HOOKED = "5d19d322ddf5ff3521b438f91a162681a77d5ef7c644e4172284a7d31c5de65d"
 LEGACY_DIAR_HASH = "6385124b78bb24040f4238e4e4260079ee85e176c82b0422bb7ae245edcceed7"
 
 LEGACY_DIAR_HASHES = {LEGACY_DIAR_HASH, "6385124b78bb24040f4238e4e4260079ee85e176c82b0422bb7ae245edcceed7"}
@@ -103,12 +108,34 @@ def atomic_write(path, data, metadata):
             os.unlink(temporary)
 
 
+def original_path(backup, role, item):
+    if role == "whisper" and item["before"] == VAD_BASE:
+        return backup / "whisper.vad.original"
+    return backup / (role + ".original")
+
+
+def vad_base(raw, patch):
+    if digest(raw) == VAD_BASE:
+        return raw
+    if digest(raw) != HASHES["whisper"]:
+        raise ValueError("Unbekannte Whisper-Ausgangsdatei für KienzleFon-VAD")
+    with tempfile.TemporaryDirectory() as directory:
+        source = Path(directory) / "basic_server.py"
+        source.write_bytes(raw)
+        subprocess.run(["patch", "-s", "-f", "-F", "0", str(source)], cwd=directory,
+                       input=Path(patch).read_bytes(), check=True)
+        result = source.read_bytes()
+    if digest(result) != VAD_BASE:
+        raise ValueError("KienzleFon-VAD-Prüfsumme stimmt nicht")
+    return result
+
+
 def validate_manifest(backup):
     manifest = json.loads((backup / "manifest.json").read_text())
     if set(manifest) != {"whisper", "diar"}:
         raise ValueError("Unvollständiges Sicherungsmanifest")
     for role, item in manifest.items():
-        original = (backup / (role + ".original")).read_bytes()
+        original = original_path(backup, role, item).read_bytes()
         if digest(original) != item["before"]:
             raise ValueError("Sicherung ist beschädigt")
     return manifest
@@ -123,22 +150,33 @@ def rollback(backup):
         if p.is_symlink() or digest(p.read_bytes()) not in (item["before"], item["after"]):
             raise ValueError("Worker wurde zwischenzeitlich verändert; Rollback abgebrochen.")
     for role, item in manifest.items():
-        atomic_write(Path(item["path"]), (backup / (role + ".original")).read_bytes(), item)
+        atomic_write(Path(item["path"]), original_path(backup, role, item).read_bytes(), item)
 
 
-def apply(paths, backup, expected=None, check=False):
+def apply(paths, backup, expected=None, check=False, vad_patch=None):
     expected = HASHES if expected is None else expected
     backup = Path(backup)
     if set(paths) != set(HASHES):
         raise ValueError("Beide Worker werden benötigt")
     previous_manifest = None
+    adopt_vad = False
+    revisions = dict.fromkeys(paths, PATCH_REVISION)
+    if vad_patch:
+        revisions["whisper"] = VAD_REVISION
     if (backup / "manifest.json").exists():
         previous_manifest = validate_manifest(backup)
         for role, item in previous_manifest.items():
             path = Path(paths[role])
-            if path.is_symlink() or str(path.resolve()) != item["path"] or digest(path.read_bytes()) not in (item["before"], item["after"]):
-                raise ValueError("Worker wurde zwischenzeitlich verändert; Update abgebrochen.")
-        if all(item.get("patch_revision") == PATCH_REVISION and digest(Path(paths[r]).read_bytes()) == item["after"]
+            if path.is_symlink() or str(path.resolve()) != item["path"]:
+                raise ValueError("Worker-Pfad geändert: " + role)
+            live = digest(path.read_bytes())
+            if live not in (item["before"], item["after"]):
+                if not (vad_patch and role == "whisper" and live == VAD_HOOKED and
+                        item["before"] == HASHES["whisper"] and item["after"] == STOCK_HOOKED and
+                        item.get("patch_revision") == PATCH_REVISION):
+                    raise ValueError("Worker weicht vom Sicherungsmanifest ab: " + role)
+                adopt_vad = True
+        if all(item.get("patch_revision") == revisions[r] and digest(Path(paths[r]).read_bytes()) == item["after"]
                for r, item in previous_manifest.items()):
             return "bereits installiert"
     plans, manifest, previous = {}, {}, {}
@@ -148,16 +186,27 @@ def apply(paths, backup, expected=None, check=False):
         if not stat.S_ISREG(info.st_mode) or p.is_symlink():
             raise ValueError("Worker muss eine reguläre Datei sein")
         previous[role] = p.read_bytes()
-        original = (backup / (role + ".original")).read_bytes() if previous_manifest else previous[role]
+        original = original_path(backup, role, previous_manifest[role]).read_bytes() if previous_manifest else previous[role]
         allowed = {expected[role]}
         if role == "diar":
             allowed.update(LEGACY_DIAR_HASHES)
+        if role == "whisper" and vad_patch:
+            allowed.add(VAD_BASE)
         if digest(original) not in allowed:
             raise ValueError("Unbekannte SHA-256-Ausgangsdatei: " + role)
-        patched = transform(role, original)
+        if role == "whisper" and vad_patch:
+            with_vad = vad_base(original, vad_patch)
+            patched = transform(role, with_vad)
+            if digest(patched) != VAD_HOOKED:
+                raise ValueError("Unerwartetes Ergebnis des Whisper-Worker-Patches")
+            if adopt_vad:
+                # Removing Commander later must preserve VAD installed independently.
+                original = with_vad
+        else:
+            patched = transform(role, original)
         plans[role] = (original, patched)
         manifest[role] = {"path": str(p.resolve()), "before": digest(original), "after": digest(patched),
-                          "patch_revision": PATCH_REVISION,
+                          "patch_revision": revisions[role],
                           "mode": stat.S_IMODE(info.st_mode), "uid": info.st_uid, "gid": info.st_gid,
                           "atime_ns": info.st_atime_ns, "mtime_ns": info.st_mtime_ns}
     if check:
@@ -165,10 +214,11 @@ def apply(paths, backup, expected=None, check=False):
     backup.mkdir(mode=0o700, parents=True, exist_ok=True)
     metadata = {"mode": 0o600, "uid": os.getuid(), "gid": os.getgid()}
     for role, (original, _) in plans.items():
-        atomic_write(backup / (role + ".original"), original, metadata)
+        atomic_write(original_path(backup, role, manifest[role]), original, metadata)
     try:
         for role, (_, patched) in plans.items():
-            atomic_write(Path(manifest[role]["path"]), patched, manifest[role])
+            if patched != previous[role]:
+                atomic_write(Path(manifest[role]["path"]), patched, manifest[role])
         atomic_write(backup / "manifest.json", json.dumps(manifest, indent=2).encode(), metadata)
     except BaseException:
         for role, data in previous.items():
@@ -184,6 +234,7 @@ def main():
     parser.add_argument("--whisper")
     parser.add_argument("--diar")
     parser.add_argument("--backup", required=True)
+    parser.add_argument("--whisper-vad-patch", type=Path)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--rollback", action="store_true")
     args = parser.parse_args()
@@ -194,9 +245,10 @@ def main():
         else:
             if not args.whisper or not args.diar:
                 parser.error("--whisper und --diar sind erforderlich")
-            print(apply({"whisper": args.whisper, "diar": args.diar}, args.backup, check=args.check))
-    except (ValueError, OSError, KeyError):
-        parser.exit(1, "Worker-Patch abgebrochen: Originaldateien und Sicherungsmanifest prüfen.\n")
+            print(apply({"whisper": args.whisper, "diar": args.diar}, args.backup, check=args.check,
+                        vad_patch=args.whisper_vad_patch))
+    except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as error:
+        parser.exit(1, f"Worker-Patch abgebrochen: {error}\n")
 
 
 if __name__ == "__main__":
