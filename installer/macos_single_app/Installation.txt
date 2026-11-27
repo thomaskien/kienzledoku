@@ -1,4 +1,4 @@
-KienzleDoku 1.8.6 für macOS
+KienzleDoku 1.8.7 für macOS
 
 Client einrichten
 Ziehen Sie KienzleDoku.app aus dem DMG in „Programme“. Alternativ können Sie

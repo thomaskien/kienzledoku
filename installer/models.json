@@ -134,21 +134,5 @@
     "url": "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4ca720788d1e01f1bff70c033e0d0028fd02e502/Qwen3.8-27B-UD-Q4_K_M.gguf",
     "context": 32768,
     "kv": "q8_0"
-  },
-  {
-    "id": "gemma31-qat-q4",
-    "label": "Gemma 4 31B QAT Q4_0",
-    "quality": "sehr_gruendlich",
-    "repository": "google/gemma-4-31B-it-qat-q4_0-gguf",
-    "revision": "59dde24573e7e61570dba08b18a2e1fe246955ed",
-    "filename": "gemma-4-31B_q4_0-it.gguf",
-    "bytes": 17651001568,
-    "sha256": "179cfb99212709597eae5929112cfca677e1bbf566178b479ae1da0c4772874b",
-    "min_ram_gib": 32,
-    "default": false,
-    "url": "https://huggingface.co/google/gemma-4-31B-it-qat-q4_0-gguf/resolve/59dde24573e7e61570dba08b18a2e1fe246955ed/gemma-4-31B_q4_0-it.gguf",
-    "context": 32768,
-    "kv": "q8_0",
-    "test_note": "M4-Test: 6 von 12 Antworten formal gültig. Alle sechs Antworten im langen GP60-Fall verfehlten das JSON-Format. Beim 31B meldete der 32-GiB-Mac bereits im Einzelbetrieb kritischen Speicherdruck."
   }
 ]

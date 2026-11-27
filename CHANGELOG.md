@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## 1.8.7 — Mac-Commander, 27.11.2026
+
+- Der Installer bietet dieselben neun LLM-Profile wie unter Linux an. Gemma 4 E4B und 26B-A4B bleiben auswählbar. Gemma 4 31B entfällt auch beim Laden einer früher gespeicherten Installerauswahl.
+
 ## 1.8.6 — 27.11.2026
 
 - Der Commander meldet das vom Worker bestätigte Whisper-Modell und den beobachteten Speicherbedarf je Komponente und GPU.

@@ -99,14 +99,14 @@ static void KDInitialize(void) {
     formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
     formatter.dateFormat = @"yyyy-MM-dd_HH-mm-ss";
     NSString *stamp = [formatter stringFromDate:NSDate.date];
-    NSString *name = [NSString stringWithFormat:@"KienzleDoku-1.8.6-Installation-Debug-%@-%d-%@.log", stamp, getpid(), [NSUUID.UUID.UUIDString substringToIndex:8]];
+    NSString *name = [NSString stringWithFormat:@"KienzleDoku-1.8.7-Installation-Debug-%@-%d-%@.log", stamp, getpid(), [NSUUID.UUID.UUIDString substringToIndex:8]];
     KDLogPath = [[desktop URLByAppendingPathComponent:name] path];
     if (KDLogPath) KDLogFD = open(KDLogPath.fileSystemRepresentation, O_WRONLY | O_CREAT | O_EXCL | O_APPEND | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (KDLogFD < 0) {
         KDLogFailure = [NSString stringWithFormat:@"Die Debug-Logdatei konnte nicht auf dem Schreibtisch angelegt werden (Fehler %d). Bitte den Schreibtischzugriff für den Installer erlauben und erneut starten.", errno];
         return;
     }
-    KDLog(@"KienzleDoku 1.8.6 ARM64 — Commander installer with external CPython 3.12.");
+    KDLog(@"KienzleDoku 1.8.7 ARM64 — Commander installer with external CPython 3.12.");
     KDLog(@"Scope: startup checkpoints, technical error codes and stack locations; no configuration values, tokens, patient data, request bodies or raw subprocess output.");
     struct utsname machine; uname(&machine);
     int arm = 0, translated = 0; size_t size = sizeof(int);
