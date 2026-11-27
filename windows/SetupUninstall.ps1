@@ -98,6 +98,50 @@ function Show-KienzledokuUninstall {
         Complete-KienzledokuUninstall $installed $server.Checked $models.Checked
     } finally {$form.Dispose()}
 }
+$script:KienzleBenchFileName='Kienzlebench-1.3-Windows.exe'
+
+function Install-KienzleBench([string]$PackageRoot,[string]$ProgramsMenu) {
+    $source=Join-Path (Join-Path $PackageRoot 'KienzleBench') $script:KienzleBenchFileName
+    $directory=Join-Path $env:LOCALAPPDATA 'Programs/KienzleBench'
+    $target=Join-Path $directory $script:KienzleBenchFileName
+    Assert-KienzledokuPath $directory
+    Assert-KienzledokuPath $target
+    $hash=(Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+    $null=[IO.Directory]::CreateDirectory($directory)
+    if(!(Test-Path -LiteralPath $target -PathType Leaf) -or (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $hash){
+        $stage=Join-Path $directory ([guid]::NewGuid().ToString('N')+'.tmp')
+        try{
+            [IO.File]::Copy($source,$stage)
+            if([IO.File]::Exists($target)){
+                [IO.File]::Replace($stage,$target,[System.Management.Automation.Language.NullString]::Value)
+            }else{[IO.File]::Move($stage,$target)}
+        }finally{if([IO.File]::Exists($stage)){[IO.File]::Delete($stage)}}
+    }
+    $shell=New-Object -ComObject WScript.Shell
+    $shortcut=$shell.CreateShortcut((Join-Path $ProgramsMenu 'KienzleBench.lnk'))
+    $shortcut.TargetPath=$target
+    $shortcut.Arguments=''
+    $shortcut.WorkingDirectory=$directory
+    $shortcut.Save()
+}
+
+function Remove-KienzleBench([string]$ProgramsMenu) {
+    $directory=Join-Path $env:LOCALAPPDATA 'Programs/KienzleBench'
+    $target=Join-Path $directory $script:KienzleBenchFileName
+    $link=Join-Path $ProgramsMenu 'KienzleBench.lnk'
+    Assert-KienzledokuPath $directory
+    Assert-KienzledokuPath $target
+    if(Test-Path -LiteralPath $link){
+        $shell=New-Object -ComObject WScript.Shell
+        if($shell.CreateShortcut($link).TargetPath -eq $target){Remove-Item -LiteralPath $link -Force}
+    }
+    if([IO.File]::Exists($target)){[IO.File]::Delete($target)}
+    # Portable Bench stores reports and user settings alongside its executable.
+    if([IO.Directory]::Exists($directory) -and !@(Get-ChildItem -LiteralPath $directory -Force).Count){
+        [IO.Directory]::Delete($directory)
+    }
+}
+
 function Install-KienzledokuMaintenance {
     $destination=Join-Path $env:LOCALAPPDATA 'Programs/kienzledoku Setup'
     . (Join-Path $PSScriptRoot 'Update.ps1')
@@ -116,15 +160,17 @@ function Install-KienzledokuMaintenance {
     $args='-NoProfile -ExecutionPolicy Bypass -STA -File "'+(Join-Path $destination 'Setup.ps1')+'" -Uninstall'
     $reg='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\kienzledoku'
     New-Item -Force $reg|Out-Null
-    foreach($entry in @(@('DisplayName','kienzledoku'),@('DisplayVersion','1.8.6'),@('Publisher','Dr. Thomas Kienzle'),@('UninstallString','"'+$ps+'" '+$args))){Set-ItemProperty $reg -Name $entry[0] -Value $entry[1]}
+    foreach($entry in @(@('DisplayName','kienzledoku'),@('DisplayVersion','1.8.7'),@('Publisher','Dr. Thomas Kienzle'),@('UninstallString','"'+$ps+'" '+$args))){Set-ItemProperty $reg -Name $entry[0] -Value $entry[1]}
     $shell=New-Object -ComObject WScript.Shell
     $shortcut=$shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'kienzledoku deinstallieren.lnk'))
     $shortcut.TargetPath=$ps;$shortcut.Arguments=$args;$shortcut.Save()
     Complete-CodeUpdate $transaction
+    Install-KienzleBench $PSScriptRoot ([Environment]::GetFolderPath('Programs'))
 }
 
 function Complete-KienzledokuUninstall($installed,[bool]$RemovedServer,[bool]$RemovedModels) {
         if(-not (Test-Path -LiteralPath $installed.Client) -and (-not $installed.ServerConfig -or ($RemovedServer -and $RemovedModels))){
+            Remove-KienzleBench ([Environment]::GetFolderPath('Programs'))
             $maintenance=Join-Path $env:LOCALAPPDATA 'Programs/kienzledoku Setup'
             Assert-KienzledokuTree $maintenance
             $reg='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\kienzledoku'

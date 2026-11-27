@@ -66,7 +66,8 @@ assert.equal(fixture.status,0,fixture.stderr);const bootstrap=JSON.parse(fixture
  assert.equal(await page.locator('#gpu-diar').isVisible(),false);
  await page.locator('#remote_diar_url').fill('');
  await page.locator('#gpu-diar').selectOption('GPU-00000000-0000-0000-0000-000000000001');
- for(const id of ['gemma12-q8','27b-q4'])await page.locator('#model-list input[value="'+id+'"]').check();
+ for(const id of ['gemma4-e4b-qat-q4','gemma12-q8','27b-q4'])await page.locator('#model-list input[value="'+id+'"]').check();
+ await page.locator('#quality-basis').selectOption('gemma4-e4b-qat-q4');
  await page.locator('input[name=memory_mode][value=parallel]').check();await page.locator('#parallel_model').selectOption('gemma12-q8');
  await page.locator('#default_model').selectOption('gemma12-q8');await page.locator('#diarization_mode').selectOption('with_asr');
  assert.equal(await page.locator('#hf_token').inputValue(),'hf_synthetic');
@@ -76,7 +77,7 @@ assert.equal(fixture.status,0,fixture.stderr);const bootstrap=JSON.parse(fixture
  await page.locator('#prompt').fill('Vorläufige Änderung');await page.locator('#reset-prompt').click();assert.equal(await page.locator('#prompt').inputValue(),bootstrap.default_prompt);assert((await page.locator('#prompt').inputValue()).includes('ausschließlich'));
  await page.locator('#prompt').fill('Äußere Befunde: Übelkeit, Größe – vollständig dokumentieren.');await page.locator('#field-list input[value=ekg]').check();
  await page.locator('#next').click();
- assert.deepEqual(sent.gpu_uuids,{asr:'GPU-00000000-0000-0000-0000-000000000001',diar:'GPU-00000000-0000-0000-0000-000000000001',llm:'GPU-00000000-0000-0000-0000-000000000002'});assert.equal(sent.mode,'combined');assert.equal(sent.parallel_model,'gemma12-q8');assert.equal(sent.default_model,'gemma12-q8');assert.equal(sent.wsl_ram_gib,28);assert.equal(sent.diarization_mode,'with_asr');assert.equal(sent.quality_models.sehr_gruendlich,'27b-q4');assert.equal(sent.prompt,'Äußere Befunde: Übelkeit, Größe – vollständig dokumentieren.');assert(sent.fields.includes('ekg'));
+ assert.deepEqual(sent.gpu_uuids,{asr:'GPU-00000000-0000-0000-0000-000000000001',diar:'GPU-00000000-0000-0000-0000-000000000001',llm:'GPU-00000000-0000-0000-0000-000000000002'});assert.equal(sent.quality_models.basis,'gemma4-e4b-qat-q4');assert.equal(sent.mode,'combined');assert.equal(sent.parallel_model,'gemma12-q8');assert.equal(sent.default_model,'gemma12-q8');assert.equal(sent.wsl_ram_gib,28);assert.equal(sent.diarization_mode,'with_asr');assert.equal(sent.quality_models.sehr_gruendlich,'27b-q4');assert.equal(sent.prompt,'Äußere Befunde: Übelkeit, Größe – vollständig dokumentieren.');assert(sent.fields.includes('ekg'));
  fail=true;await page.locator('#next').click();await page.locator('#retry-install').waitFor({state:'visible'});assert.match(await page.locator('#install-error').textContent(),/Update-Konflikt/);
  const diagnosticCopy=page.locator('[data-copy-target="install-details"]');
  assert(await diagnosticCopy.isVisible());

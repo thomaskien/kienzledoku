@@ -19,7 +19,7 @@ from kienzledoku_product_key import production_build
 from installer.linux_uninstall import Uninstaller
 from kienzledoku_linux_runtime import ubuntu_version
 sys.path.insert(0, str(ROOT/'server-windows/linux'))
-from native_gpu import gpu_inventory, local_role, native_catalog, primary_gpu
+from native_gpu import gpu_inventory, local_role, primary_gpu
 
 VERSION=(ROOT/'linux/VERSION').read_text().strip()
 VRAM_CALCULATOR='https://kienzledoku.de/benchmarks.html#vram'
@@ -177,7 +177,7 @@ def prompt_edit(value):
 
 def server_answers():
     previous=previous_server_settings()
-    catalog=native_catalog(ROOT/'server-windows')
+    catalog=json.loads((ROOT/'server-windows/models.json').read_text())
     reference=json.loads((ROOT/'server-windows/linux/vram-reference.json').read_text())
     print('\nLokaler Server: NVIDIA Turing (GTX 16 / RTX 20) oder neuer, ab 4 GB VRAM.')
     role=ask('Serverdienste: full / asr / llm / llm_diar / diar',previous.get('ServerRole','full'))
@@ -303,7 +303,7 @@ def configure_client(local,token):
 
 def self_test():
     required=['kienzledoku.py','installer/linux_server.py','installer/linux_uninstall.py','linux/install_client.sh','server-windows/linux/install_server.py','server-windows/models.json','prompt_documentation.txt','native/KienzledokuWindowLinux.c','build_native_window_linux.sh']
-    required += ['server-windows/linux/native-models.json','server-windows/linux/native_gpu.py',
+    required += ['server-windows/linux/native_gpu.py',
                  'server-windows/linux/vram-reference.json','server-windows/linux/runtime/turbo_asr.py']
     for name in required:
         if not (ROOT/name).is_file(): raise ValueError('Datei fehlt: '+name)

@@ -15,7 +15,7 @@ import time
 import traceback
 
 from model_verification import VerificationCache
-from native_gpu import enabled_roles, local_role, primary_gpu, native_catalog, valid_uuid
+from native_gpu import enabled_roles, local_role, primary_gpu, valid_uuid
 from kienzledoku_linux_runtime import ubuntu_version, ensure_python, ensure_venv
 
 ROOT = Path(__file__).resolve().parent
@@ -68,9 +68,7 @@ def file_valid(path, entry):
         for block in iter(lambda: f.read(8*1024*1024), b''): h.update(block)
     return h.hexdigest() == (sha or entry['git_blob_sha1'])
 
-def catalog(cfg=None):
-    if cfg is not None and 'GpuUuids' in cfg:
-        return native_catalog(ROOT)
+def catalog():
     return json.loads((ROOT / 'models.json').read_text())
 
 
@@ -113,7 +111,7 @@ def audio_files(cfg):
     return result
 
 def validate_config(cfg, vram_mib):
-    choices = catalog(cfg)
+    choices = catalog()
     check_assignments(cfg)
     if cfg['WslRamGiB'] not in (16,24,28,32): raise ValueError('Ungültiges RAM-Limit.')
     if local_role(cfg,'llm') and cfg['DefaultModel'] not in cfg['Models']: raise ValueError('Standardmodell fehlt.')
@@ -187,7 +185,7 @@ def prepare_host():
 
 def import_models(cfg):
     source=Path(cfg['LinuxModelSource'])
-    entries=[f for key in cfg['Models'] for f in catalog(cfg)[key]['files']]
+    entries=[f for key in cfg['Models'] for f in catalog()[key]['files']]
     entries+=audio_files(cfg)
     for entry in entries:
         relative=Path(entry['path'])
@@ -301,7 +299,7 @@ def build_llama(hw):
     run([BASE/'bin/llama-cli','--list-devices'],env=env); save('llama-build.json',identity)
 
 def runtime_settings(cfg,hw):
-    choices = catalog(cfg)
+    choices = catalog()
     profiles={}
     for key in cfg['Models']:
         item=choices[key]

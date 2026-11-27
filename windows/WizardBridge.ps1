@@ -29,6 +29,11 @@ function Run-Engine([string]$Operation,[string]$Config,$Options=@()){
     try{$process.WaitForExit();$code=$process.ExitCode}finally{$process.Dispose()}
     if($code -ne 0){
         $engineStatus=Read-Json (Join-Path $env:LOCALAPPDATA 'kienzledoku-server/progress.json')
+        if($Operation -eq 'Install' -and $code -eq 3010 -and $engineStatus.RestartRequired){
+            # The installed resume shortcut finishes in the standalone server wizard.
+            # Register shared tools before the temporary setup package disappears.
+            Install-KienzledokuMaintenance
+        }
         if($engineStatus -and $engineStatus.Message){throw $engineStatus.Message}
         throw "Servervorgang nicht abgeschlossen (Exitcode $code)."
     }
@@ -97,7 +102,7 @@ try {
         Report 'Client installieren; Programmdateien und VAD-Laufzeit prüfen.' 89
         & (Join-Path $root 'client/install.ps1') -NoOpen -WizardConfig $InputPath
     }
-    Report 'Deinstaller und Programmverknüpfungen fertigstellen.' 97
+    Report 'Deinstaller und KienzleBench im Startmenü einrichten.' 97
     Install-KienzledokuMaintenance
     $outcome=@{done=$true;client_installed=$hasClient;message='Installation abgeschlossen';commander_url=$ui.commander_url;launch_url='';server_token=''}
     if($hasServer){

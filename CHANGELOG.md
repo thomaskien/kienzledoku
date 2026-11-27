@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## 1.8.7 — Windows
+
+- Der Windows-Assistent bietet dieselben neun Dokumentationsmodelle wie Linux an. Gemma 4 E4B QAT Q4_0 ist in der Qualitätsstufe Basis auswählbar.
+- KienzleBench 1.3 wird bei Client-, Server- und kombinierter Installation mit einem eigenen Startmenüeintrag eingerichtet.
+
 ## 1.8.6 — 27.11.2026
 
 - Der Commander meldet das vom Worker bestätigte Whisper-Modell und den beobachteten Speicherbedarf je Komponente und GPU.

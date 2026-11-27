@@ -15,6 +15,13 @@ $parameters=@{Action=$Action;ConfigPath=$ConfigPath}
 if($remove){$parameters.RemoveModels=$true}
 & $engine @parameters
 $code=$LASTEXITCODE
+if($Action -eq 'Uninstall' -and $remove -and $code -eq 0){
+    $maintenance=Join-Path $env:LOCALAPPDATA 'Programs/kienzledoku Setup/SetupUninstall.ps1'
+    if(Test-Path -LiteralPath $maintenance){
+        . $maintenance
+        Complete-KienzledokuUninstall (Get-KienzledokuComponents) $true $true
+    }
+}
 if(-not $Quiet){
     Import-Module (Join-Path $PSScriptRoot 'Core.psm1') -Force
     $cfg=Read-Json $ConfigPath;$progress=Read-Json (Join-Path $cfg.StateDirectory 'progress.json')
