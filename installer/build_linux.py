@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,24 @@ sys.path.insert(0, str(ROOT))
 from installer.build_desktop import copy
 from installer.linux_cli import VERSION
 from installer.product_key_build import ProductKeyBuild
+
+
+def stamp_linux_versions(payload):
+    # These sources are also shipped by other platforms with their own releases.
+    fields = {
+        'kienzledoku_config.py': r"(?m)^RECORD_VERSION = '(\d+\.\d+\.\d+)'$",
+        'server-windows/linux/runtime/kienzledoku_commander/benchmark.py': r"(?m)^VERSION = '(\d+\.\d+\.\d+)'$",
+        'kienzledoku_linux_runtime.py': r"'kienzledoku-installer/(\d+\.\d+\.\d+)'",
+        'server-windows/linux/kienzledoku_linux_runtime.py': r"'kienzledoku-installer/(\d+\.\d+\.\d+)'",
+    }
+    for name, pattern in fields.items():
+        path = payload / name
+        source = path.read_text(encoding='utf-8')
+        matches = list(re.finditer(pattern, source))
+        if len(matches) != 1:
+            raise ValueError(f'Linux-Versionsangabe in {name} nicht eindeutig.')
+        start, end = matches[0].span(1)
+        path.write_text(source[:start] + VERSION + source[end:], encoding='utf-8')
 
 
 def stage(output, llvm, key_file=None, go='/usr/local/bin/go'):
@@ -45,6 +64,7 @@ def stage(output, llvm, key_file=None, go='/usr/local/bin/go'):
     copy(ROOT/'linux/VERSION', payload/'server-windows/VERSION')
     copy(ROOT/'linux/README.md', payload/'README.md')
     copy(ROOT/'LICENSE', payload/'server-windows/LICENSE')
+    stamp_linux_versions(payload)
     (payload/'installer/__init__.py').touch()
     context = ProductKeyBuild(key_file, ROOT) if key_file else nullcontext(None)
     with context as product:
