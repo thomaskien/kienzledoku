@@ -43,8 +43,10 @@ class Runtime:
         self.settings = settings
         self.process = None
         self.model = None
+        self.backend_build = None
         self.log = None
         self.worker_processes = {"asr": None, "diar": None}
+        self.worker_metadata = {}
         self._shutdown = threading.Event()
         self.http = build_opener(ProxyHandler({}), LocalOnly())
 
@@ -56,7 +58,7 @@ class Runtime:
         path = str(Path(directory) / ("whisper.sock" if role == "asr" else "diarization.sock"))
         try:
             with socket.socket(socket.AF_UNIX) as connection:
-                connection.settimeout(self.settings.control_timeout)
+                connection.settimeout(min(.20, self.settings.control_timeout) if operation == "status" else self.settings.control_timeout)
                 connection.connect(path)
                 connection.sendall((json.dumps(payload) + "\n").encode())
                 with connection.makefile("rb") as f:
@@ -136,6 +138,9 @@ class Runtime:
                 try:
                     health = self._http(url + "/health", timeout=1)
                     if health.get("ok") is True or health.get("status") == "ok":
+                        if health.get("pid") == proc.pid:
+                            fields = ("pid","resident","actual_model","backend","backend_version","precision","device")
+                            self.worker_metadata[role] = (proc,{k:health.get(k) for k in fields})
                         return
                 except BackendFailure:
                     pass
@@ -165,6 +170,7 @@ class Runtime:
         else:
             proc.wait()
         self.worker_processes[role] = None
+        self.worker_metadata.pop(role,None)
 
     def _http(self, url, body=None, content_type="application/json", timeout=None, token=None, extra_headers=None):
         headers = {"Content-Type": content_type}
@@ -241,6 +247,7 @@ class Runtime:
                         props = self._http(self.settings.llm_url + "/props", timeout=1)
                         if Path(props.get("model_path", "")).resolve() != Path(spec.path).resolve():
                             raise BackendFailure("Das Backend meldet ein anderes Modell.")
+                        self.backend_build = props.get('build_info')
                         self.model = quality
                         return
                 except BackendFailure:

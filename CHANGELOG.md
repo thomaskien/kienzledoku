@@ -1,12 +1,22 @@
 # Änderungsprotokoll
 
+## 1.8.6 — 27.11.2026
+
+- Der Commander meldet das vom Worker bestätigte Whisper-Modell und den beobachteten Speicherbedarf je Komponente und GPU.
+- KienzleBench 1.3 liegt allen Installern bei. Der kopierbare Bericht enthält getrennte Messreihen für seriellen und parallelen Betrieb sowie den Wärmetest. Die Mac-Beilage läuft auf Intel und Apple Silicon.
+
+## 1.8.5 — Mac-Commander
+
+- Die Modellauswahl umfasst alle zehn auf dem M4 vermessenen LLM-Profile. Gemma 4 E4B, 26B-A4B und 31B in QAT Q4_0 sind optional auswählbar. Bei den beiden großen Modellen zeigt der Installer die eingeschränkte Formattreue im langen GP60-Fall und berücksichtigt die beobachtete RAM-Reserve.
+
 ## 1.8.4 — Windows
 
 - Whisper, Sprechertrennung und lokales Dokumentationsmodell können dieselbe oder unterschiedliche NVIDIA-GPUs unter WSL2 nutzen. Bei einer Aktualisierung übernimmt der Installer die vorhandene Zuordnung.
 - Die Modellauswahl zeigt die Dateigröße, die gemessene VRAM-Spitze und eine Schätzung für jede zugewiesene Karte im gewählten Betriebsmodus.
 
-## 1.8.4 — Linux
+## 1.8.4 — macOS und Linux
 
+- Der Mac-Commander zeigt bei der Modellauswahl den gemessenen Speicherbedarf auf dem M4 und die RAM-Richtwerte für seriellen und parallelen Betrieb. Er berücksichtigt das aktive LLM jeder Qualitätsstufe, die Whisper-Variante und die Ladeweise der lokalen Sprechertrennung.
 - Separate GPU-Auswahl für Whisper, pyannote und LLM mit dauerhafter Zuordnung per Geräte-UUID.
 - Large v3 und Large v3 Turbo stehen in INT8/FP32 auf allen unterstützten Karten zur Wahl. Der Linux-Katalog ergänzt Gemma 4 E4B QAT Q4_0.
 - Die Modellliste zeigt gemessenen VRAM-Bedarf und markiert Überschreitungen der physischen Kartengröße. Die Entscheidung über Modelle und Speicherbetrieb liegt beim Benutzer. [VRAM-Rechner](https://kienzledoku.de/benchmarks.html#vram)

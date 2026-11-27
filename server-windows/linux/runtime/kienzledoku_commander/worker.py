@@ -78,9 +78,15 @@ class Controller:
         op = request.get("operation")
         if op not in ("park", "load", "status") or set(request) - {"operation", "allocator_mib"}:
             raise ValueError("Ungültige Steueroperation")
-        with self.gate.operation:
-            if op == "status":
+        if op == "status":
+            if not self.gate.operation.acquire(blocking=False):
+                with self.gate.condition:
+                    return {"pid":os.getpid(),"ready":False,"loaded":False,"changing":True,"active":self.gate.active}
+            try:
                 return self.status()
+            finally:
+                self.gate.operation.release()
+        with self.gate.operation:
             # An active lease is checked before any CUDA operation or gate change.
             self.gate.close_for_change()
             was_loaded = self.loaded
@@ -215,8 +221,14 @@ def start_whisper_control(app, engine):
         ct.load_model(keep_cache=os.environ.get('KIENZLEDOKU_AUDIO_CACHE', 'ram') == 'ram')
         torch.cuda.synchronize(device)
 
+    from .model_evidence import whisper_architecture
+    from .model_evidence import package_version
+    identity = whisper_architecture(shared)
+    ct_version = package_version("ctranslate2")
     controller = Controller(park, load, lambda: {
-        "ct2_object_id": id(ct), "shared_object_id": id(shared),
+        "actual_model": identity if ct.model_is_loaded else None, "backend": "CTranslate2/faster-whisper",
+        "backend_version": ct_version, "precision": getattr(ct, "compute_type", None),
+        "device": str(getattr(ct, "device", "cuda")), "ct2_object_id": id(ct), "shared_object_id": id(shared),
         "ct2_loaded": bool(ct.model_is_loaded), "shared_device": str(next(shared.parameters()).device)})
     server = serve_control(controller, "whisper.sock")
     app.state.commander_controller = controller
@@ -248,7 +260,12 @@ def start_diar_control(namespace):
             pipeline.to(original_device)
             torch.cuda.synchronize(original_device)
 
-    controller = Controller(park, load, lambda: {"pipeline_object_id": id(pipeline), "device": str(pipeline.device)})
+    from .model_evidence import package_version
+    pyannote_version = package_version("pyannote.audio")
+    repo = namespace.get("MODEL")
+    controller = Controller(park, load, lambda: {"pipeline_object_id": id(pipeline), "device": str(pipeline.device),
+        "backend":"pyannote.audio", "backend_version":pyannote_version,
+        "actual_model": repo if repo == "pyannote/speaker-diarization-community-1" else None})
     original = namespace["Handler"].do_POST
 
     def do_post(handler):

@@ -231,6 +231,24 @@ def import_models(cfg):
             before=old.get('fingerprint',{})
             if all(before.get(k)==after[k] for k in ('device','inode','bytes','mtime_ns')):
                 VERIFICATIONS.remember(after,VERIFICATIONS.checksum(entry))
+    # A matching verification record binds worker metadata to the exact installed weights.
+    for entry in entries:
+        if entry['path'] not in ('whisper/model.bin', 'whisper-turbo/model.bin'):
+            continue
+        weights = BASE/'models'/entry['path']
+        proof = weights.parent/'.kienzledoku-verified.json'
+        if VERIFICATIONS is not None and VERIFICATIONS.enabled:
+            fingerprint = VERIFICATIONS.fingerprint(weights)
+            record = VERIFICATIONS.entries.get(fingerprint['path'], {})
+            if record.get('fingerprint') == fingerprint and record.get('checksum') == ['sha256', entry['sha256']]:
+                fields = ['device','inode','bytes','mtime_ns','ctime_ns']
+                import tempfile
+                with tempfile.NamedTemporaryFile(mode='w', dir=proof.parent, delete=False) as stream:
+                    os.fchmod(stream.fileno(), 0o644)
+                    json.dump(dict(fingerprint=[fingerprint[k] for k in fields], sha256=entry['sha256']), stream)
+                Path(stream.name).replace(proof)
+                continue
+        proof.unlink(missing_ok=True)
     if cfg.get('ModelImportId'):
         save('model-import.json',dict(run_id=cfg['ModelImportId'],verify_model_files=cfg.get('VerifyModelFiles',True),files=[dict(path=e['path'],bytes=e['bytes']) for e in entries]))
 

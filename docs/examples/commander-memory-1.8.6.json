@@ -1,0 +1,353 @@
+{
+  "/v1/runtime/capabilities": {
+    "schema_version": 1,
+    "commander_version": "1.8.6",
+    "api_version": "1.8",
+    "runtime_components": true,
+    "runtime_memory": true,
+    "benchmark_memory_statistics": true,
+    "completed_memory_sessions": 32,
+    "hardware_inventory": true,
+    "current_temperatures": true,
+    "temperature_history": false,
+    "benchmark_control": true,
+    "benchmark_unavailable_reason": null,
+    "benchmark_authentication": "none",
+    "benchmark_roles": [
+      "asr",
+      "llm"
+    ],
+    "benchmark_modes": [
+      "serial",
+      "parallel"
+    ],
+    "parallel_requires_approved_model_profile": true,
+    "raw_prompt": true,
+    "streaming": false,
+    "ttft": false,
+    "verified_cold_filesystem_cache": false,
+    "benchmark_active": false,
+    "effective_settings": {
+      "memory_mode": "serial",
+      "asr_on_demand": false,
+      "diarization_mode": null,
+      "resident_quality": null,
+      "cache": {
+        "prompt_cache_requested": false,
+        "os_file_cache": "unchanged_unknown",
+        "whisper_model_cache": "unknown",
+        "note": "Model reload does not prove a cold filesystem cache."
+      }
+    },
+    "context": {
+      "source": "local_commander",
+      "commander_instance": "e197000bfc81409181a7944f03f79877",
+      "roles": [
+        "asr",
+        "llm"
+      ],
+      "remote_llm_url": null,
+      "remote_diar_url": null,
+      "gpu_index": 0,
+      "commander_version": "1.8.6"
+    }
+  },
+  "/v1/runtime/components": {
+    "schema_version": 1,
+    "measured_at": "2026-11-26T23:18:14.109999+00:00",
+    "components": {
+      "commander": {
+        "state": "ready",
+        "configured_model": "kienzledoku-commander",
+        "label": "KienzleDoku Commander 1.8.6",
+        "actual_model": "kienzledoku-commander",
+        "identity_source": "commander",
+        "backend": "CPython",
+        "backend_version": "3.12.14",
+        "precision": null,
+        "precision_source": null,
+        "devices": [
+          "cpu"
+        ],
+        "measured_at": "2026-11-26T23:18:14.109923+00:00"
+      },
+      "asr": {
+        "state": "ready",
+        "configured_model": "large-v3-turbo",
+        "label": "Whisper Large v3 Turbo",
+        "actual_model": "large-v3-turbo",
+        "identity_source": "worker_confirmed",
+        "backend": "CTranslate2/faster-whisper",
+        "backend_version": "4.6.0",
+        "precision": "int8_float32",
+        "precision_source": "worker",
+        "devices": [
+          "cuda"
+        ],
+        "measured_at": "2026-11-26T23:18:14.109980+00:00"
+      },
+      "llm": {
+        "state": "unloaded",
+        "configured_model": "basis",
+        "label": "Basis",
+        "actual_model": null,
+        "identity_source": "configured_only",
+        "backend": "llama.cpp",
+        "backend_version": null,
+        "precision": null,
+        "precision_source": null,
+        "devices": [
+          "cuda"
+        ],
+        "measured_at": "2026-11-26T23:18:14.109995+00:00"
+      }
+    },
+    "context": {
+      "source": "local_commander",
+      "commander_instance": "e197000bfc81409181a7944f03f79877",
+      "roles": [
+        "asr",
+        "llm"
+      ],
+      "remote_llm_url": null,
+      "remote_diar_url": null,
+      "gpu_index": 0,
+      "commander_version": "1.8.6"
+    }
+  },
+  "/v1/runtime/memory": {
+    "components": {
+      "commander": {
+        "ram": {
+          "bytes": 30000000,
+          "source": "proc.smaps_rollup.pss",
+          "status": "available",
+          "reason": null
+        },
+        "gpus": {
+          "nvidia:0": {
+            "bytes": null,
+            "source": "nvidia-smi.compute-apps",
+            "status": "unavailable",
+            "reason": "counter_unavailable"
+          }
+        },
+        "process_instance": "fixture-commander",
+        "state": "ready",
+        "actual_model": "kienzledoku-commander",
+        "configured_model": "kienzledoku-commander",
+        "identity_source": "commander"
+      },
+      "asr": {
+        "ram": {
+          "bytes": 640000000,
+          "source": "proc.smaps_rollup.pss",
+          "status": "available",
+          "reason": null
+        },
+        "gpus": {
+          "nvidia:0": {
+            "bytes": 1400000000,
+            "source": "nvidia-smi.compute-apps",
+            "status": "available",
+            "reason": null
+          }
+        },
+        "process_instance": "fixture-asr",
+        "state": "ready",
+        "actual_model": "large-v3-turbo",
+        "configured_model": "large-v3-turbo",
+        "identity_source": "worker_confirmed"
+      },
+      "llm": {
+        "ram": {
+          "bytes": null,
+          "source": "proc.smaps_rollup.pss",
+          "status": "unavailable",
+          "reason": "counter_unavailable"
+        },
+        "gpus": {
+          "nvidia:0": {
+            "bytes": null,
+            "source": "nvidia-smi.compute-apps",
+            "status": "unavailable",
+            "reason": "counter_unavailable"
+          }
+        },
+        "process_instance": null,
+        "state": "unloaded",
+        "actual_model": null,
+        "configured_model": "basis",
+        "identity_source": "configured_only"
+      }
+    },
+    "system": {
+      "ram": {
+        "bytes": 5000000000,
+        "source": "proc.meminfo.total_minus_available",
+        "status": "available",
+        "reason": null
+      },
+      "gpus": {
+        "nvidia:0": {
+          "bytes": 2000000000,
+          "source": "nvidia-smi.memory.used",
+          "status": "available",
+          "reason": null
+        }
+      }
+    },
+    "unified_memory": false,
+    "ram_gpu_overlap": false,
+    "measured_at": "2026-11-26T23:18:14.110416+00:00",
+    "schema_version": 1,
+    "context": {
+      "source": "local_commander",
+      "commander_instance": "e197000bfc81409181a7944f03f79877",
+      "roles": [
+        "asr",
+        "llm"
+      ],
+      "remote_llm_url": null,
+      "remote_diar_url": null,
+      "gpu_index": 0,
+      "commander_version": "1.8.6"
+    }
+  },
+  "/v1/benchmark/session": {
+    "id": "77c1a4f60f194b9cb456020361604d3a",
+    "model_id": "basis",
+    "mode": "serial",
+    "state": "completed",
+    "lease_remaining_seconds": 0,
+    "end_reason": "requested",
+    "restoration_error": null,
+    "restoration_seconds": 0.0551,
+    "memory_statistics": {
+      "commander_instance": "e197000bfc81409181a7944f03f79877",
+      "session_id": "77c1a4f60f194b9cb456020361604d3a",
+      "model_id": "basis",
+      "mode": "serial",
+      "kind": "observed_samples",
+      "started_at": "2026-11-26T23:18:14.132444+00:00",
+      "ended_at": "2026-11-26T23:18:14.134113+00:00",
+      "samples": 2,
+      "failed_samples": 0,
+      "excluded_samples": 0,
+      "dropped_series": 0,
+      "series": [
+        {
+          "component": "system",
+          "configured_model": null,
+          "actual_model": null,
+          "process_instance": null,
+          "device": "ram",
+          "source": "proc.meminfo.total_minus_available",
+          "first_sample_at": "2026-11-26T23:18:14.132780+00:00",
+          "last_sample_at": "2026-11-26T23:18:14.134079+00:00",
+          "valid_samples": 2,
+          "failed_samples": 0,
+          "minimum_loaded_bytes": 5000000000,
+          "minimum_at": "2026-11-26T23:18:14.132780+00:00",
+          "maximum_observed_bytes": 5000000000,
+          "maximum_at": "2026-11-26T23:18:14.132780+00:00"
+        },
+        {
+          "component": "system",
+          "configured_model": null,
+          "actual_model": null,
+          "process_instance": null,
+          "device": "nvidia:0",
+          "source": "nvidia-smi.memory.used",
+          "first_sample_at": "2026-11-26T23:18:14.132780+00:00",
+          "last_sample_at": "2026-11-26T23:18:14.134079+00:00",
+          "valid_samples": 2,
+          "failed_samples": 0,
+          "minimum_loaded_bytes": 2000000000,
+          "minimum_at": "2026-11-26T23:18:14.132780+00:00",
+          "maximum_observed_bytes": 2000000000,
+          "maximum_at": "2026-11-26T23:18:14.132780+00:00"
+        },
+        {
+          "component": "commander",
+          "configured_model": "kienzledoku-commander",
+          "actual_model": "kienzledoku-commander",
+          "process_instance": "fixture-commander",
+          "device": "ram",
+          "source": "proc.smaps_rollup.pss",
+          "first_sample_at": "2026-11-26T23:18:14.132780+00:00",
+          "last_sample_at": "2026-11-26T23:18:14.134079+00:00",
+          "valid_samples": 2,
+          "failed_samples": 0,
+          "minimum_loaded_bytes": 30000000,
+          "minimum_at": "2026-11-26T23:18:14.132780+00:00",
+          "maximum_observed_bytes": 30000000,
+          "maximum_at": "2026-11-26T23:18:14.132780+00:00"
+        },
+        {
+          "component": "commander",
+          "configured_model": "kienzledoku-commander",
+          "actual_model": "kienzledoku-commander",
+          "process_instance": "fixture-commander",
+          "device": "nvidia:0",
+          "source": "nvidia-smi.compute-apps",
+          "first_sample_at": "2026-11-26T23:18:14.132780+00:00",
+          "last_sample_at": "2026-11-26T23:18:14.134079+00:00",
+          "valid_samples": 0,
+          "failed_samples": 2,
+          "minimum_loaded_bytes": null,
+          "minimum_at": null,
+          "maximum_observed_bytes": null,
+          "maximum_at": null
+        },
+        {
+          "component": "asr",
+          "configured_model": "large-v3-turbo",
+          "actual_model": "large-v3-turbo",
+          "process_instance": "fixture-asr",
+          "device": "ram",
+          "source": "proc.smaps_rollup.pss",
+          "first_sample_at": "2026-11-26T23:18:14.132780+00:00",
+          "last_sample_at": "2026-11-26T23:18:14.134079+00:00",
+          "valid_samples": 2,
+          "failed_samples": 0,
+          "minimum_loaded_bytes": 640000000,
+          "minimum_at": "2026-11-26T23:18:14.132780+00:00",
+          "maximum_observed_bytes": 640000000,
+          "maximum_at": "2026-11-26T23:18:14.132780+00:00"
+        },
+        {
+          "component": "asr",
+          "configured_model": "large-v3-turbo",
+          "actual_model": "large-v3-turbo",
+          "process_instance": "fixture-asr",
+          "device": "nvidia:0",
+          "source": "nvidia-smi.compute-apps",
+          "first_sample_at": "2026-11-26T23:18:14.132780+00:00",
+          "last_sample_at": "2026-11-26T23:18:14.134079+00:00",
+          "valid_samples": 2,
+          "failed_samples": 0,
+          "minimum_loaded_bytes": 1400000000,
+          "minimum_at": "2026-11-26T23:18:14.132780+00:00",
+          "maximum_observed_bytes": 1400000000,
+          "maximum_at": "2026-11-26T23:18:14.132780+00:00"
+        }
+      ]
+    },
+    "loaded": {
+      "asr": true,
+      "diar": false,
+      "llm": null
+    },
+    "settings_unchanged": true,
+    "diarization_mode": null,
+    "asr_on_demand": false,
+    "cache": {
+      "prompt_cache_requested": false,
+      "os_file_cache": "unchanged_unknown",
+      "whisper_model_cache": "unknown",
+      "note": "Model reload does not prove a cold filesystem cache."
+    },
+    "model_changes": []
+  }
+}

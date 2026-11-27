@@ -1,6 +1,6 @@
-# kienzledoku 1.8.4 für Windows x64
+# kienzledoku 1.8.6 für Windows x64
 
-`kienzledoku-1.8.4-windows-x64-setup.exe` öffnen und **Client**, **Server** oder
+`kienzledoku-1.8.6-windows-x64-setup.exe` öffnen und **Client**, **Server** oder
 **Client und Server** wählen. Die Vorbereitung wird sofort sichtbar angezeigt;
 anschließend führt derselbe Wizard-Aufbau wie auf dem Mac durch Komponenten,
 Verbindungen, Modelle, Dokumentation und Zusammenfassung. Erst danach beginnt
@@ -97,3 +97,5 @@ enden nach maximal zwei Stunden kontrolliert; anschließend ist Fortsetzen mögl
 Für 4-GB-GPUs Gemma E2B QAT Q4 oder Qwen3.5 4B Q4 mit Whisper Turbo 8 Bit,
 verschärft serieller Verarbeitung und serieller Sprechertrennung wählen.
 LLM und Sprechertrennung können optional je einen anderen Commander nutzen.
+
+KienzleBench 1.3 liegt im ZIP neben dem Setup. Nach erfolgreicher Installation über die Setup-EXE liegt es auch unter `%LOCALAPPDATA%\Programs\KienzleBench`.

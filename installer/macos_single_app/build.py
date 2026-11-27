@@ -1,4 +1,4 @@
-"""Build both Finder disk images with one byte-identical Universal 1.8.3 client.
+"""Build both Finder disk images with one byte-identical Universal 1.8.6 client.
 
 Build environment: macOS, CPython 3.12, dmgbuild 2.0.0 and Pillow.
 Input: the pinned public external-Python client DMG plus two Intel wheels.
@@ -25,8 +25,8 @@ INTEL = {
 }
 APP = 'KienzleDoku.app'
 WIZARD = 'Commander installieren.app'
-CLIENT_DMG = 'KienzleDoku-1.8.3-macOS-Universal-nur-Client.dmg'
-SERVER_DMG = 'KienzleDoku-1.8.3-macOS-Apple-Silicon-mit-Serverkomponente.dmg'
+CLIENT_DMG = 'KienzleDoku-1.8.6-macOS-Universal-nur-Client.dmg'
+SERVER_DMG = 'KienzleDoku-1.8.6-macOS-Apple-Silicon-mit-Serverkomponente.dmg'
 
 
 def run(*args):
@@ -41,7 +41,7 @@ def sha(path):
 def plist(binary, identifier, name):
     return dict(CFBundleExecutable=binary, CFBundleIdentifier=identifier,
                 CFBundleDisplayName=name, CFBundleName=name, CFBundlePackageType='APPL',
-                CFBundleShortVersionString='1.8.3', CFBundleVersion='1.8.3', CFBundleIconFile='app.icns',
+                CFBundleShortVersionString='1.8.6', CFBundleVersion='1.8.6', CFBundleIconFile='app.icns',
                 NSHighResolutionCapable=True, LSMinimumSystemVersion='11.0',
                 NSDesktopFolderUsageDescription='KienzleDoku schreibt das technische Einrichtungsprotokoll auf Ihren Schreibtisch.',
                 NSLocalNetworkUsageDescription='KienzleDoku verbindet sich mit dem Commander und T2med im Praxisnetz.')
@@ -120,7 +120,7 @@ def assemble_commander(directory):
 
 
 def finder_background(work, server):
-    image = Image.new('RGB',(760,442),'#f5f7fa')
+    image = Image.new('RGB',(760,520),'#f5f7fa')
     draw = ImageDraw.Draw(image)
     fonts = Path('/System/Library/Fonts/Supplemental')
     def line(x,y,words,size=16,bold=False,color='#24394d'):
@@ -136,9 +136,9 @@ def finder_background(work, server):
         line(33,143,'Beim ersten Start richten Sie die Verbindung zu T2med und Ihrem Commander ein.')
     draw.line((151,249,258,249), fill='#39739a', width=3)
     draw.polygon([(258,243),(270,249),(258,255)],fill='#39739a')
-    draw.line((32,330,728,330),fill='#cbd6de')
-    line(33,352,'Python 3.12 separat installieren',17,True)
-    line(33,381,'Die Installationsanleitung erklärt die Einrichtung mit dem grafischen Python.org-Installer.',15)
+    draw.line((32,420,728,420),fill='#cbd6de')
+    line(33,434,'Python 3.12 separat installieren',17,True)
+    line(33,463,'Die Installationsanleitung erklärt die Einrichtung mit dem grafischen Python.org-Installer.',15)
     file=work/('server.png' if server else 'client.png')
     image.save(file)
     return file
@@ -147,14 +147,17 @@ def finder_background(work, server):
 def build_image(work,server):
     name=SERVER_DMG if server else CLIENT_DMG
     volume='KienzleDoku · Client und Server' if server else 'KienzleDoku · Nur Client'
-    files=[str(work/APP), (str(SOURCE/'Installation.txt'),'Installationsanleitung.txt')]
-    positions={APP:(98,246),'Programme':(332,246),'Installationsanleitung.txt':(666,246)}
+    sys.path.insert(0,str(ROOT))
+    from installer.bench_bundle import include
+    bench = include('darwin',work/'bench')
+    files=[str(bench), str(work/APP), (str(SOURCE/'Installation.txt'),'Installationsanleitung.txt')]
+    positions={bench.name:(506,355), APP:(98,246),'Programme':(332,246),'Installationsanleitung.txt':(666,246)}
     if server:
         files.append(str(work/WIZARD))
         positions[WIZARD]=(502,246)
     dmgbuild.build_dmg(str(work/name),volume,settings=dict(
         format='UDZO', filesystem='HFS+', files=files, symlinks={'Programme':'/Applications'},
-        icon_locations=positions, icon_size=64, text_size=12, window_rect=((120,100),(760,442)),
+        icon_locations=positions, icon_size=64, text_size=12, window_rect=((120,100),(760,520)),
         show_toolbar=False, show_status_bar=False, show_tab_view=False, show_pathbar=False,
         background=str(finder_background(work,server)), default_view='icon-view'))
     run('hdiutil','verify',work/name)
@@ -168,14 +171,14 @@ def build_image(work,server):
         run('hdiutil','detach',mount)
 
 
-def build(image,wheels,output):
+def build(image,wheels,output,server_only=False):
     if sys.platform!='darwin' or sys.version_info[:2]!=(3,12) or sha(image)!=BASE_HASH:
         raise ValueError('Build benötigt macOS, CPython 3.12 und das verifizierte Basis-Image.')
     output.mkdir(parents=True, exist_ok=True)
-    names=(CLIENT_DMG, SERVER_DMG)
+    names=(SERVER_DMG,) if server_only else (CLIENT_DMG, SERVER_DMG)
     if any((output/name).exists() for name in names):
         raise FileExistsError('Für einen neuen Build ein freies Ausgabeverzeichnis wählen.')
-    with tempfile.TemporaryDirectory(prefix='kd183-images-',dir='/private/tmp') as temp:
+    with tempfile.TemporaryDirectory(prefix='kienzledoku-mac-images-',dir='/private/tmp') as temp:
         work=Path(temp)
         mount=work/'base'
         mount.mkdir()
@@ -185,7 +188,7 @@ def build(image,wheels,output):
         finally:
             run('hdiutil','detach',mount)
         assemble_commander(work)
-        for server in (False, True):
+        for server in ((True,) if server_only else (False, True)):
             build_image(work,server)
         for name in names:
             shutil.copy2(work/name,output/name)
@@ -196,5 +199,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     for field in ('image','wheels','output'):
         parser.add_argument(field,type=Path)
+    parser.add_argument('--server-only', action='store_true', help='Nur das DMG mit Commander erstellen.')
     args=parser.parse_args()
-    build(args.image.resolve(),args.wheels.resolve(),args.output.resolve())
+    build(args.image.resolve(),args.wheels.resolve(),args.output.resolve(),args.server_only)

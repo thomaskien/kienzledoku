@@ -1,0 +1,27 @@
+{
+  "version": "1.3",
+  "go": "go version go1.24.13 darwin/amd64",
+  "files": [
+    {
+      "file": "Kienzlebench-1.3-macOS.command",
+      "os": "darwin",
+      "arch": "universal2",
+      "bytes": 20910960,
+      "sha256": "48afcfacdbd2b4cac7f393c2a0c2a6ce183f2a477789c510ffc901efbd90e06f"
+    },
+    {
+      "file": "Kienzlebench-1.3-Linux",
+      "os": "linux",
+      "arch": "amd64",
+      "bytes": 10485908,
+      "sha256": "a26a9f54e9a79fa9ad09e53ebeb7f506e4579d635dac9c498c4e6c2d89f6ed51"
+    },
+    {
+      "file": "Kienzlebench-1.3-Windows.exe",
+      "os": "windows",
+      "arch": "amd64",
+      "bytes": 10583040,
+      "sha256": "fcd1cea958d26c76c1edb8a2d5590f940f9f757140ea8554741705053d17d31f"
+    }
+  ]
+}

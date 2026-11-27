@@ -10,6 +10,10 @@ bearbeiten den Entwurf und übernehmen ihn anschließend bewusst in die Patiente
 
 ## Download und Installation
 
+KienzleDoku 1.8.6 enthält KienzleBench 1.3 für Linux, Windows und macOS. Der Bericht zeigt das bestätigte Whisper-Modell und den gemessenen Speicherverbrauch. [Commander und KienzleBench](docs/commander-kienzlebench-1.8.6.md)
+
+Der Mac-Commander-Installer 1.8.5 zeigt bei der Modellauswahl Messwerte für Apple Silicon und eine RAM-Empfehlung für den seriellen oder parallelen Betrieb. Die Berechnung ist in der [Installationsanleitung](docs/installation.md#ram-planung-auf-apple-silicon) beschrieben.
+
 **KienzleDoku 1.8.3** ist für macOS, Windows und Ubuntu verfügbar. Wählen Sie das Paket für Ihren Arbeitsplatz oder KI-Server.
 
 | System und Einsatz | Download | Anleitung |

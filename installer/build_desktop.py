@@ -14,7 +14,7 @@ import tarfile
 import tempfile
 import zipfile
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='1.8.4'
+VERSION='1.8.6'
 sys.path.insert(0,str(ROOT))
 from installer.product_key_build import ProductKeyBuild
 def run(argv,**kw): subprocess.run(list(map(str,argv)),check=True,**kw)
@@ -40,6 +40,8 @@ def main():
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest()!=sha: raise SystemExit('Build-Abhängigkeit fehlt oder verändert: '+name)
     with tempfile.TemporaryDirectory(prefix='kienzledoku-desktop-build-') as tmp:
         stage=Path(tmp);payload=stage/'windows';client=payload/'client';client.mkdir(parents=True)
+        from installer.bench_bundle import include
+        bench = include('windows',payload/'KienzleBench')
         for file in ROOT.glob('kienzledoku*.py'): copy(file,client/file.name)
         for name in ('LICENSE','prompt_documentation.txt','assets'): copy(ROOT/name,client/name)
         copy(ROOT/'LICENSE',payload/'LICENSE')
@@ -110,6 +112,7 @@ def main():
         with zipfile.ZipFile(artifacts[1],'w',compression=zipfile.ZIP_DEFLATED) as z:
             z.write(exe,exe.name);z.write(ROOT/'windows/README.md','README.txt')
             z.write(ROOT/'LICENSE','LICENSE')
+            z.write(bench,bench.name)
     manifest=dict(version=VERSION,manufacturer_key='production' if args.product_key_file else 'demo',plaintext_key_scan=bool(args.product_key_file),windows_server_version=(ROOT/'server-windows/VERSION').read_text().strip(),built_at=datetime.now(timezone.utc).isoformat(),windows_dependencies=dependency_check,windows_runtime_tested=False,linux_full_install_tested=False,artifacts=[])
     for file in artifacts:
         sha=hashlib.sha256(file.read_bytes()).hexdigest();file.with_suffix(file.suffix+'.sha256').write_text(sha+'  '+file.name+'\n')

@@ -118,6 +118,14 @@ def normalize_result(result: dict, processing_seconds: float, duration: float) -
     }
 
 
+def whisper_architecture(model):
+    dims = getattr(model, 'dims', None)
+    if dims is None:
+        return None
+    shape = tuple(getattr(dims, key, None) for key in ('n_mels','n_audio_layer','n_text_layer','n_text_state'))
+    return {(128,32,32,1280):'large-v3',(128,32,4,1280):'large-v3-turbo'}.get(shape)
+
+
 def load_runtime() -> None:
     if not MODEL_DIR or not os.path.isdir(MODEL_DIR):
         raise RuntimeError("Lokales Whisper-Modellverzeichnis fehlt: %s" % MODEL_DIR)
@@ -134,6 +142,11 @@ def load_runtime() -> None:
     # transcriptions reuse these weights instead of loading them again.
     model = ModelHolder.get_model(MODEL_DIR, mx.float16)
     mx.eval(model.parameters())
+    RUNTIME["actual_model"] = whisper_architecture(model)
+    blocks = getattr(getattr(model, "decoder", None), "blocks", ())
+    query = getattr(getattr(blocks[0], "attn", None), "query", None) if blocks else None
+    bits = getattr(query, "bits", None)
+    RUNTIME["precision"] = "int%d/fp16" % bits if isinstance(bits,int) else "fp16"
     RUNTIME.update(
         {
             "mx": mx,
@@ -172,6 +185,9 @@ class Handler(BaseHTTPRequestHandler):
                     "model": MODEL_ID,
                     "device": "metal",
                     "resident": True,
+                    "actual_model": RUNTIME["actual_model"], "backend": "mlx-whisper",
+                    "backend_version": RUNTIME["mlx_whisper_version"], "precision": RUNTIME["precision"],
+                    "allocator_bytes": int(mx.metal.get_active_memory()), "pid": os.getpid(),
                     "mlx": RUNTIME["mlx_version"],
                     "mlx_whisper": RUNTIME["mlx_whisper_version"],
                     "metal": RUNTIME["metal_device"],

@@ -7,10 +7,12 @@ import subprocess
 import sys
 import time
 import uuid
+from collections import OrderedDict
+from .session_memory import SessionMemory
 
 from .errors import BackendFailure, Busy, Conflict, InvalidRequest
 
-VERSION = os.environ.get('KIENZLEDOKU_LINUX_RELEASE', '1.8.3')
+VERSION = '1.8.6'
 
 
 def choices(settings, loaded=None):
@@ -74,8 +76,9 @@ def cache_metadata(settings):
 
 class BenchmarkMixin:
     def _benchmark_init(self):
+        self.instance_id = uuid.uuid4().hex
+        self._completed_sessions = OrderedDict()
         self._benchmark = None
-        self._last_benchmark = None
         self._last_benchmark_job = None
 
     def benchmark_begin(self, model_id, mode, lease_seconds=120):
@@ -96,6 +99,8 @@ class BenchmarkMixin:
                 quality=entry['_quality'] if entry else None,mode=mode,lease_seconds=lease_seconds,
                 expires=time.monotonic()+lease_seconds,state='active',restore=dict(self._baseline()),
                 started=time.monotonic(),ending_at=None,seen=set(),error=None,model_changes=[])
+            expected = self.settings.model(entry['_quality']).model_id if entry else None
+            self._benchmark['sampler'] = SessionMemory(self, self._benchmark, expected)
             self._last_benchmark_job=None
             self._condition.notify_all()
             return self._benchmark_view(self._benchmark)
@@ -126,8 +131,8 @@ class BenchmarkMixin:
 
     def benchmark_end(self, session_id):
         with self._condition:
-            if self._benchmark is None and self._last_benchmark and self._last_benchmark['id']==session_id:
-                return self._benchmark_view(self._last_benchmark)
+            if isinstance(session_id,str) and session_id in self._completed_sessions:
+                return self._completed_sessions[session_id]
             b=self._benchmark_require(session_id)
             if b['state']=='active':self._benchmark_finish('requested')
             return self._benchmark_view(b)
@@ -137,10 +142,17 @@ class BenchmarkMixin:
         if not b:return
         now=time.monotonic()
         if b['state']=='active' and now>=b['expires']:self._benchmark_finish('lease_expired')
+        if b['state']!='active' and not b['sampler'].done.is_set():
+            if not self._active and not self._transition:
+                b['sampler'].finish()
+            return True  # Keep ownership until the final sample of benchmark work completes.
         if b['state']!='active' and not self._active and not self._pending and not self._transition:
             if self._loaded==b['restore'] and not self._uncertain:
                 b['state']='completed';b['restored_at']=now
-                self._last_benchmark=b;self._benchmark=None;self._last_benchmark_job=None
+                self._completed_sessions[b['id']] = self._benchmark_view(b)
+                if len(self._completed_sessions)>32:
+                    self._completed_sessions.popitem(last=False)
+                self._benchmark=None;self._last_benchmark_job=None
             elif self._last_error:
                 b['error']='restoration_failed';b['state']='restoring'
 
@@ -149,13 +161,15 @@ class BenchmarkMixin:
             lease_remaining_seconds=max(0,round(b['expires']-time.monotonic(),3)) if b['state']=='active' else 0,
             end_reason=b.get('end_reason'),restoration_error=b.get('error'),
             restoration_seconds=(round(b['restored_at']-b['ending_at'],4) if b.get('restored_at') and b.get('ending_at') else None),
-            loaded=dict(self._loaded),settings_unchanged=True,
+            memory_statistics=b['sampler'].view(), loaded=dict(self._loaded),settings_unchanged=True,
             diarization_mode=self.settings.diarization_mode,asr_on_demand=self.settings.asr_on_demand,
             cache=cache_metadata(self.settings),model_changes=list(b['model_changes']))
 
     def benchmark_status(self, session_id):
         with self._condition:
-            b=self._benchmark if self._benchmark and self._benchmark['id']==session_id else self._last_benchmark
+            if isinstance(session_id,str) and session_id in self._completed_sessions:
+                return self._completed_sessions[session_id]
+            b=self._benchmark
             if not b or b['id']!=session_id:raise InvalidRequest('Unbekannte Benchmarksitzung.')
             return self._benchmark_view(b)
 

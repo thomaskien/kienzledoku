@@ -210,3 +210,13 @@ Der CUDA-Build verwendet auf 26.04 Toolkit 13.4 aus der passenden NVIDIA-Paketqu
 Nach einem Ubuntu-Upgrade den Installer erneut starten, damit Python-Umgebungen
 und native Programme geprüft beziehungsweise neu erstellt werden. Vorhandene
 Modelle und Einstellungen werden übernommen.
+
+### RAM-Planung auf Apple Silicon
+
+Der Commander-Installer 1.8.5 zeigt die RAM-Einschätzung im Schritt „Modelle auswählen“. Das Modell mit dem höchsten Bedarf unter den aktiven Qualitätsstufen bestimmt die Empfehlung. Weitere heruntergeladene LLMs belegen erst beim Laden Arbeitsspeicher. Dienste auf einem anderen Commander werden dort eingeplant.
+
+Die LLM-Werte sind RSS-Spitzen aus GP60-Läufen auf einem Mac mini M4 mit 32 GiB, einem Slot und 32.768 eingestellten Kontextplätzen. Beim E2B verwendet der Installer 8.192 Plätze. Für Whisper Large v3 wurden 3,53 GiB RSS gemessen, für Turbo 8-Bit 1,14 GiB RSS und 2,49 GiB physischer Speicherbedarf. Bei Turbo fließen 2,49 GiB in die Planung ein. pyannote erreichte 5,2 GiB physischen Speicherbedarf in einem Kurztest. Dafür sind 6 GiB veranschlagt.
+
+Je Betriebsart zählt die Phase mit dem höchsten Bedarf. Der Richtwert ist die Summe ihrer gleichzeitig geladenen Komponenten plus 8 GiB für macOS, weitere Anwendungen und freie Reserve, mindestens jedoch der katalogisierte Gesamt-RAM des jeweiligen LLM. Die 8 GiB sind eine Planungsannahme. Für große Akten, lange Mehrsprechergespräche und Macs mit hoher Hintergrundlast kann der tatsächliche Bedarf höher liegen. Messhinweise bei einzelnen Profilen ergänzen den rechnerischen Vergleich.
+
+Für Gemma 4 E4B QAT Q4_0 setzt der Installer 16 GiB als geschätzte Untergrenze an, für Gemma 4 26B-A4B und 31B QAT Q4_0 jeweils 32 GiB. Gemessen wurden alle drei auf dem M4 mit 32 GiB. 26B und 31B lieferten jeweils sechs formal gültige Antworten in zwölf GP60-Läufen. Alle sechs langen Antworten scheiterten an der JSON-Prüfung. Beim 31B meldete macOS bereits ohne Whisper und pyannote kritischen Speicherdruck.

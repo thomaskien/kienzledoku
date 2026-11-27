@@ -40,6 +40,8 @@ def stage(output, llvm, key_file=None, go='/usr/local/bin/go'):
                  'server-windows/linux', 'server-windows/models.json', 'server-windows/audio-files.json', 'server-windows/audio-turbo-files.json',
                  'server-windows/VERSION', 'connect'):
         copy(ROOT/name, payload/name)
+    from installer.bench_bundle import include
+    include('linux',payload)
     copy(ROOT/'linux/VERSION', payload/'server-windows/VERSION')
     copy(ROOT/'linux/README.md', payload/'README.md')
     copy(ROOT/'LICENSE', payload/'server-windows/LICENSE')

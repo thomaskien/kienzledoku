@@ -206,6 +206,7 @@ class SerialRuntime(Runtime):
                         Path(props.get('model_path','')).resolve()==Path(spec.path).resolve() and
                         props.get('total_slots')==1 and
                         props.get('default_generation_settings',{}).get('n_ctx')==spec.context):
+                        self.backend_build=props.get('build_info')
                         self.model=quality
                         return
                 except BackendFailure:

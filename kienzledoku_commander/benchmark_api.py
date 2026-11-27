@@ -1,5 +1,6 @@
 """Additive v1.8 endpoints. Existing endpoints keep their own validation."""
 import math
+from . import telemetry
 
 from .benchmark import VERSION, choices, inventory, cache_metadata
 from .errors import Busy, CommanderError, InvalidRequest
@@ -9,7 +10,7 @@ SESSION_HEADER = 'X-Kienzledoku-Benchmark-Session'
 
 def context(commander):
     cfg=commander.settings
-    return dict(source='local_commander', roles=[r for r in cfg.enabled_roles if (r!='llm' or not cfg.remote_llm_url) and (r!='diar' or not cfg.remote_diar_url)],
+    return dict(source='local_commander', commander_instance=commander.instance_id, roles=[r for r in cfg.enabled_roles if (r!='llm' or not cfg.remote_llm_url) and (r!='diar' or not cfg.remote_diar_url)],
                 remote_llm_url=cfg.remote_llm_url or None, remote_diar_url=cfg.remote_diar_url or None, gpu_index=cfg.gpu_index,
                 commander_version=VERSION)
 
@@ -17,6 +18,7 @@ def context(commander):
 def capabilities(commander):
     cfg=commander.settings
     return dict(schema_version=1, commander_version=VERSION, api_version='1.8',
+        runtime_components=True, runtime_memory=True, benchmark_memory_statistics=True, completed_memory_sessions=32,
         hardware_inventory=True, current_temperatures=True, temperature_history=False,
         benchmark_control=True, benchmark_unavailable_reason=None,
         benchmark_authentication='configured_commander_bearer_token' if cfg.auth_enabled else 'none',
@@ -54,7 +56,7 @@ def raw_llm(value):
 
 def dispatch(handler, path, post):
     server=handler.server;cmd=server.commander;cfg=cmd.settings
-    metadata=('/v1/runtime/hardware','/v1/runtime/temperatures','/v1/runtime/inventory','/v1/runtime/capabilities')
+    metadata=('/v1/runtime/components','/v1/runtime/memory','/v1/runtime/hardware','/v1/runtime/temperatures','/v1/runtime/inventory','/v1/runtime/capabilities')
     if not post and path in metadata:
         if not server.hardware_slots.acquire(blocking=False):raise Busy()
         try:
@@ -69,6 +71,8 @@ def dispatch(handler, path, post):
                         volume['models']=[label for p,label in locations if p==model_paths[index]]
                 for gpu in value['gpus']:
                     gpu['selected_for_llm']=gpu.get('id')=='nvidia:'+str(cfg.gpu_index) if cfg.platform=='linux' else None
+            elif path.endswith('/components'):value=telemetry.components(cmd)
+            elif path.endswith('/memory'):value=telemetry.memory(cmd)
             elif path.endswith('/temperatures'):value=server.hardware.temperatures()
             elif path.endswith('/inventory'):value=dict(schema_version=1,models=inventory(cfg,cmd.status()['loaded']['llm']))
             else:value=capabilities(cmd)

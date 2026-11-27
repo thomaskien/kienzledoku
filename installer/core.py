@@ -27,7 +27,9 @@ from kienzledoku_document import DEFAULT_DOCUMENT_FIELDS, DOCUMENT_FIELDS, DOCUM
 from kienzledoku_product_key import production_build
 from kienzledoku_config import DEFAULT_COMMANDER_URL
 
-VERSION = '1.8.3'
+from installer import mac_memory
+
+VERSION = '1.8.6'
 SEPARATE_CLIENT = (ROOT.parent / 'commander-installer').is_file()
 from installer.options import SERVER_ROLES, ASR_MODELS, roles, local_role
 GRADES = ('basis', 'gruendlich', 'sehr_gruendlich')
@@ -129,11 +131,11 @@ def bootstrap(hw=None, support=None):
     hw = hw or hardware()
     models = []
     for model in CATALOG:
-        entry = dict(model)
+        entry = dict(model, measured_rss_gib=mac_memory.LLM_RSS[model['id']])
         entry['supported'] = bool(hw['server_supported'] and hw['ram_gib'] >= model['min_ram_gib'])
         entry['reason'] = '' if entry['supported'] else 'Für lokalen Betrieb mindestens %s GB gemeinsamer Arbeitsspeicher erforderlich.' % model['min_ram_gib']
         models.append(entry)
-    return dict(version=VERSION, hardware=hw, models=models,separate_client=SEPARATE_CLIENT,production_key=production_build(ROOT),
+    return dict(version=VERSION, hardware=hw, mac_memory=True, models=models,separate_client=SEPARATE_CLIENT,production_key=production_build(ROOT),
                 fields=[dict(id=f,label=DOCUMENT_LABELS[f],default=f in DEFAULT_DOCUMENT_FIELDS) for f in DOCUMENT_FIELDS],
                 defaults=defaults(hw,support), default_prompt=(ROOT/'prompt_documentation.txt').read_text(), docs_url=DOCS_URL)
 
@@ -190,13 +192,10 @@ def validate(cfg, hw=None):
             if hw['ram_gib']<models[mid]['min_ram_gib']: raise ValueError(models[mid]['label']+': zu wenig gemeinsamer Arbeitsspeicher.')
         for grade,mid in cfg['quality_models'].items():
             if mid not in cfg['selected_models'] or models[mid]['quality']!=grade: raise ValueError('Jede Stufe benötigt ein installiertes Modell dieser Stufe.')
-            audio=local_role(cfg,'asr')
-            reserve=4 if audio and cfg['memory_mode']=='parallel' else 0
-            if local_role(cfg,'diar') and (cfg['diarization_mode']=='resident' or
-                    cfg['diarization_mode']=='with_asr' and cfg['memory_mode']=='parallel'):
-                reserve+=6
-            if hw['ram_gib']<models[mid]['min_ram_gib']+reserve:
-                raise ValueError('Für gleichzeitig geladene Modelle reicht die geschätzte Speicherreserve nicht. Bitte Sprechertrennung oder Modellbetrieb seriell wählen.')
+            serial, parallel = mac_memory.requirements(cfg, models[mid])
+            required = parallel if cfg['memory_mode']=='parallel' else serial
+            if hw['ram_gib'] < required:
+                raise ValueError(f"{models[mid]['label']} benötigt für die gewählte Betriebsart voraussichtlich {mac_memory.gib(required)}. Bitte Modellbetrieb und Sprechertrennung seriell wählen oder ein kleineres Modell verwenden.")
     return cfg
 
 
@@ -220,6 +219,10 @@ def plan(cfg,hw=None):
     if llm:
         by_id={m['id']:m for m in CATALOG}
         lines += [GRADE_LABELS[g]+': '+by_id[m]['label'] for g,m in cfg['quality_models'].items()]
+    if server:
+        memory = mac_memory.recommendation(cfg, (hw or hardware())['ram_gib'], CATALOG)
+        lines.append(memory['heading'])
+        lines.extend(memory['lines'][:1])
     return dict(summary=lines,download_bytes=sum(m['bytes'] for m in CATALOG if llm and m['id'] in cfg['selected_models']))
 
 
@@ -248,7 +251,7 @@ def download(url,destination,expected,progress=lambda text:None,cancel=None):
     partial=destination.with_name(destination.name+'.part')
     progress('Download: '+destination.name)
     try:
-        with urlopen(Request(url,headers={'User-Agent':'kienzledoku-installer/1.8.3'}),timeout=60) as response, open(partial,'wb') as target:
+        with urlopen(Request(url,headers={'User-Agent':'kienzledoku-installer/'+VERSION}),timeout=60) as response, open(partial,'wb') as target:
             total=int(response.headers.get('Content-Length') or 0); received=0; last=0
             while True:
                 if cancel and cancel.is_set(): raise InterruptedError('Installation abgebrochen.')
@@ -312,10 +315,10 @@ def commander_toml(cfg,version_root,support):
                      'label = '+q(m['label']), 'context = '+str(m['context']),'slots = 1','kv = "q8_0"']
         for mid in cfg['selected_models']:
             m=models[mid]
-            reserve=8 if cfg['diarization_mode']=='resident' else 6
+            _, parallel = mac_memory.requirements(cfg, m)
             data += ['', '[benchmark_models.'+q(mid)+']', 'path = '+q(support/'models'/mid/m['filename']),
                      'label = '+q(m['label']), 'context = '+str(m['context']), 'slots = 1', 'kv = "q8_0"',
-                     'parallel_available = '+str(memory >= m['min_ram_gib']+reserve).lower()]
+                     'parallel_available = '+str(memory >= parallel).lower()]
     return '\n'.join(data)+'\n'
 
 

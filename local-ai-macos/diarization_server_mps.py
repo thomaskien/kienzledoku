@@ -89,7 +89,21 @@ def load_runtime() -> None:
         raise RuntimeError("PYTORCH_ENABLE_MPS_FALLBACK muss deaktiviert bleiben")
 
     device = torch.device("mps")
+    import hashlib
+    from pathlib import Path
+    config_path = Path(MODEL_DIR) / "config.yaml"
+    def pipeline_id():
+        try:
+            with config_path.open("rb") as stream:
+                data = stream.read(445)
+            if len(data) == 444 and hashlib.sha1(b"blob 444\0" + data).hexdigest() == "4022db43960736338378fdb6b5a85cfdae198910":
+                return MODEL_ID
+        except OSError:
+            pass
+        return None
+    before = pipeline_id()
     pipeline = Pipeline.from_pretrained(MODEL_DIR)
+    RUNTIME["actual_model"] = before if before == pipeline_id() else None
     pipeline.to(device)
     torch.mps.synchronize()
     RUNTIME.update(
@@ -132,6 +146,8 @@ class Handler(BaseHTTPRequestHandler):
                 "revision": MODEL_REVISION,
                 "device": "mps",
                 "resident": True,
+                "actual_model": RUNTIME["actual_model"], "pid": os.getpid(), "backend":"pyannote.audio", "backend_version":RUNTIME["pyannote_version"],
+                "allocator_bytes":int(torch.mps.current_allocated_memory()),
                 "mps_available": torch.backends.mps.is_available(),
                 "torch": RUNTIME["torch_version"],
                 "pyannote_audio": RUNTIME["pyannote_version"],

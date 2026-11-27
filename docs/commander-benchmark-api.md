@@ -5,6 +5,8 @@ Bericht, Zwischenablage, Temperaturverlauf und Kienzlebench-Programm folgen spä
 Die bisherigen Dokumentations-, ASR-, Health- und Profilendpunkte bleiben erhalten.
 Transportverschlüsselung ist unverändert separat vorgesehen.
 
+Commander 1.8.6 ergänzt Laufzeitmodelle und Sitzungs-Speicherstatistiken. [API-Vertrag für KienzleBench 1.3](commander-kienzlebench-1.8.6.md)
+
 ## Herkunft und Hardware
 
 Alle GET-Antworten sind JSON, `Cache-Control: no-store`. Sie unterliegen der

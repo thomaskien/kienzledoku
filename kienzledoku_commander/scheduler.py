@@ -295,6 +295,8 @@ class Commander(BenchmarkMixin):
     def _finished(self, job, future):
         with self._condition:
             self._active.pop(job.id, None)
+            if self._benchmark:
+                self._benchmark['sampler'].wake.set()
             if job.role == "llm":
                 self._return_after_llm = True
             try:
@@ -344,6 +346,8 @@ class Commander(BenchmarkMixin):
                     self._awaiting_documentation = False
                 self._pending.remove(job)
                 self._active[job.id] = job
+                if self._benchmark:
+                    self._benchmark['sampler'].wake.set()
                 if job.started_at is None:
                     job.started_at = time.monotonic()
                 future = self._pool.submit(self.runtime.infer, job)
@@ -354,6 +358,8 @@ class Commander(BenchmarkMixin):
     def _publish(self, role, value):
         with self._condition:
             self._loaded[role] = value
+            if self._benchmark:
+                self._benchmark['sampler'].wake.set()
             if role == "llm" and value is None:
                 self._llm_fault = False
             self._blocked.discard(role)
@@ -477,6 +483,8 @@ class Commander(BenchmarkMixin):
         self._planned = None
         self._transition = True
         self._change_target = dict(desired)
+        if self._benchmark:
+            self._benchmark['sampler'].wake.set()
         self._phase = "preparing_model" if selected else "restoring_asr"
         future = self._changes.submit(self._perform_change, desired, force, selected)
         future.add_done_callback(lambda result: self._changed(desired, selected, result))
@@ -486,13 +494,13 @@ class Commander(BenchmarkMixin):
         while True:
             with self._condition:
                 self._purge()
-                self._benchmark_tick()
+                draining_memory = self._benchmark_tick()
                 if self._closing:
                     while self._pending:
                         self._complete(self._pending.popleft(), error=CommanderError())
                     if not self._active and not self._transition:
                         break
-                else:
+                elif not draining_memory:
                     self._dispatch()
                     if self._planned and self._planned[1] is not None and self._planned[1].future.done():
                         self._planned = None
@@ -534,6 +542,9 @@ class Commander(BenchmarkMixin):
             self._closing = True
             self._condition.notify_all()
         self._thread.join()
+        if self._benchmark:
+            self._benchmark['sampler'].finish()
+            self._benchmark['sampler'].thread.join()
         self._pool.shutdown(wait=True)
         self._changes.shutdown(wait=True)
         self.runtime.close()

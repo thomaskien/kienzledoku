@@ -278,6 +278,12 @@
           <label class="field" id="diarization-mode-field"><span>Speichernutzung der Sprechertrennung</span><select id="diarization_mode"><option value="resident">Immer geladen</option><option value="with_asr">Zusammen mit Whisper</option><option value="serial">Seriell – nach Whisper, vor dem LLM</option></select><small>Immer geladen vermeidet erneutes Laden. Zusammen mit Whisper folgt dessen Lade- und Entladezeitpunkt. Seriell gibt den Speicher zwischen den Schritten frei. Bei serieller Sprechertrennung folgt sie auch im verschärft seriellen Modus direkt auf die abgeschlossenen Whisper-Blöcke.</small><small id="mac-diarization-memory">Mac-Richtwert: ca. 0,6 GB frisch geladen; im kurzen M4-Test bis 5,2 GB während der Verarbeitung. Etwa 6 GB Arbeitsreserve einplanen; längere Gespräche können mehr benötigen.</small></label>
           <label class="field hidden" id="hf-token-field"><span>Hugging-Face-Token <small id="hf-token-presence"></small></span><input type="password" id="hf_token" autocomplete="off" spellcheck="false"><small>Für das Modell der Sprechertrennung: <a href="https://huggingface.co/pyannote/speaker-diarization-community-1" target="_blank" rel="noopener noreferrer">Modellbedingungen bei Hugging Face akzeptieren</a> und ein Lesetoken eingeben. Ein vorhandener Token wird vorbelegt und nach erfolgreicher Installation geschützt für spätere Installationen hinterlegt. Ein bereits heruntergeladenes Modell benötigt keinen neuen Token.</small></label>
         </div>
+        <section id="mac-memory-plan" class="panel hidden" aria-labelledby="mac-memory-title">
+          <h2 id="mac-memory-title" style="margin-top:0">Arbeitsspeicher auf diesem Mac</h2>
+          <strong id="mac-memory-verdict" role="status"></strong>
+          <ul id="mac-memory-details"></ul>
+          <p class="hint">Schätzung aus Einzelmessungen auf einem M4 mit 32 GiB. Der Commander lädt jeweils ein LLM. Für die Empfehlung zählt die größte aktive Qualitätsstufe. Die Planung berücksichtigt mindestens 8 GiB für macOS, andere Programme und freie Reserve sowie den Mindest-RAM des Modells. Lange Eingaben können mehr Speicher belegen.</p>
+        </section>
       </section>
 
       <div id="windows-advanced-template" class="hidden">
@@ -568,6 +574,35 @@
     return size+' GiB Modelldateien · '+model.peak_mib.toLocaleString('de-DE')+' MiB VRAM (gemessene Prozessspitze)';
   }
 
+  let memoryRequest = 0;
+  async function refreshMacMemory() {
+    const request = ++memoryRequest;
+    const visible = bootstrap.mac_memory && includesServer() && currentStep === 3;
+    show('#mac-memory-plan', visible);
+    if (!visible) return;
+    const selection = {};
+    for (const key of ['mode','server_role','selected_models','quality_models','memory_mode','asr_model','diarization','diarization_mode']) {
+      selection[key] = config[key];
+    }
+    selection.remote_llm_url = Boolean(config.remote_llm_url.trim());
+    selection.remote_diar_url = Boolean(config.remote_diar_url.trim());
+    setText('#mac-memory-verdict', 'RAM-Bedarf wird berechnet …');
+    const list = $('#mac-memory-details');
+    list.replaceChildren();
+    try {
+      const result = await api('/api/mac-memory', { method: 'POST', body: selection });
+      if (request !== memoryRequest) return;
+      setText('#mac-memory-verdict', result.heading);
+      for (const text of result.lines) {
+        const item = document.createElement('li');
+        item.textContent = text;
+        list.append(item);
+      }
+    } catch (error) {
+      if (request === memoryRequest) setText('#mac-memory-verdict', 'RAM-Einschätzung momentan nicht verfügbar. ' + error.message);
+    }
+  }
+
   function modelSize(bytes) {
     if (!Number.isFinite(bytes)) return '';
     return (bytes / 1073741824).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' GB';
@@ -587,7 +622,18 @@
       const meta = document.createElement('span'); meta.className = 'model-meta';
       meta.textContent = model.supported ? modelSize(model.bytes) + ' · mindestens ' + model.min_ram_gib + ' GB RAM' : (model.reason || 'Für diese Hardware nicht geeignet');
       if (bootstrap.platform === 'windows') meta.textContent = windowsModelSize(model)+' · '+model.context.toLocaleString('de-DE')+' Token Kontext';
+      if (bootstrap.mac_memory) {
+        const rss = model.measured_rss_gib.toLocaleString('de-DE');
+        meta.textContent += ' · M4-Messung: ' + rss + ' GiB Prozess-RSS bei 32k Kontext';
+        if (model.context !== 32768) meta.textContent += ' (Installer: ' + model.context.toLocaleString('de-DE') + ' Token)';
+      }
       description.append(title, meta);
+      if (bootstrap.mac_memory && model.test_note) {
+        const note = document.createElement('span');
+        note.className = 'model-meta';
+        note.textContent = model.test_note;
+        description.append(note);
+      }
       const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = model.quality === 'sehr_gruendlich' ? 'Sehr gründlich' : model.quality === 'gruendlich' ? 'Gründlich' : 'Basis';
       label.append(checkbox, description, badge); list.append(label);
     }
@@ -650,6 +696,7 @@
     setText('#next', currentStep === 5 ? 'Installieren' : 'Weiter');
     setText('#footer-status', currentStep < 5 ? 'Schritt ' + currentStep + ' von 6' : currentStep === 5 ? 'Noch keine Änderungen vorgenommen' : '');
     $('#main').scrollTop = 0;
+    if (config) refreshMacMemory();
   }
 
   function readInitialValues() {
@@ -873,6 +920,13 @@
     $$('input[name="mode"], input[name="server_role"], input[name="connection_mode"], input[name="network"], input[name="memory_mode"]').forEach(element => element.addEventListener('change', () => { syncConfig(); applyVisibility(); renderFields(); validated = false; }));
     ['t2med_insecure','auth_enabled','asr_on_demand','diarization','diarization_mode'].forEach(id => $('#' + id).addEventListener('change', () => { syncConfig(); applyVisibility(); show('#hf-token-field', config.diarization); validated = false; }));
     $$('input[type="text"], input[type="url"], input[type="password"], textarea, select').forEach(element => element.addEventListener('input', () => { if (config) { syncConfig(); if(['remote_llm_url','remote_diar_url'].includes(element.id)){ applyVisibility();renderFields(); } validated = false; } }));
+    $('[data-step="3"]').addEventListener('change', () => {
+      if (bootstrap.mac_memory) {
+        syncConfig();
+        refreshMacMemory();
+      }
+    });
+    $('#remote_diar_url').addEventListener('input', () => { if (bootstrap.mac_memory) refreshMacMemory(); });
     $('#generate-token').addEventListener('click', async () => {
       try { const result = await api('/api/token', { method: 'POST', body: {} }); config.server_token = result.token; $('#server_token').value = result.token; validated = false; }
       catch (error) { setText('#footer-status', error.message); }
@@ -954,6 +1008,10 @@
         for(const id of ['wsl_ram_gib','audio_cache','cache_directory','install_directory','sources']) $('#'+id).value=config[id];
         for(const id of ['autostart','verify','verify_models','cleanup_staging','recheck_models']) $('#'+id).checked=config[id];
         for(const id of ['default_model','parallel_model','gpu-asr','gpu-diar','gpu-llm','wsl_ram_gib','audio_cache','cache_directory','install_directory','sources','autostart','verify','verify_models','cleanup_staging','recheck_models']) $('#'+id).addEventListener('change',()=>{syncConfig();validated=false;});
+      }
+      if (bootstrap.mac_memory) {
+        setText('#asr-model-field small', 'Large v3 verwendet MLX FP16, Turbo das kleinere 8-Bit-Modell.');
+        setText('#mac-diarization-memory', 'Community-1 belegte im kurzen M4-Test bis zu 5,2 GiB physischen Speicher. Die Planung verwendet 6 GiB für die Sprechertrennung.');
       }
       if (!bootstrap.production_key) setText('#t2med-entry-help', 'Dieser Build verwendet den Demo-Key: T2med-Demo auswählen und Bearbeiten öffnen.');
       config.selected_models = Array.isArray(config.selected_models) ? config.selected_models : [];

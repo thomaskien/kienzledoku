@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from kienzledoku_commander.worker import Controller, serve_control, close_control
 
 MODEL=None
+LOADED_ID=None
 MODEL_PATH=os.environ.get('KIENZLEDOKU_WHISPER_MODEL','')
 IS_LARGE = os.path.basename(MODEL_PATH.rstrip('/')) == 'whisper'
 MODEL_NAME = 'whisper-large-v3' if IS_LARGE else 'whisper-large-v3-turbo'
@@ -18,10 +19,13 @@ DECODER = 'faster-whisper-large-int8_float32' if IS_LARGE else 'faster-whisper-t
 MAX_BYTES=256*1024*1024
 
 def load(_request):
-    global MODEL
+    global MODEL, LOADED_ID
     if MODEL is None:
+        from kienzledoku_commander.model_evidence import verified_whisper
+        before = verified_whisper(MODEL_PATH)
         from faster_whisper import WhisperModel
         MODEL=WhisperModel(MODEL_PATH,device='cuda',device_index=0,compute_type='int8_float32',local_files_only=True)
+        LOADED_ID = before if before and before == verified_whisper(MODEL_PATH) else None
 
 def park():
     global MODEL
@@ -87,7 +91,14 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__=='__main__':
-    CONTROL=Controller(park,load,lambda:dict(model=MODEL_NAME,compute_type='int8_float32'))
+    from importlib.metadata import version
+    backend_version = version('ctranslate2')
+    def describe():
+        ct = MODEL.model if MODEL is not None else None
+        return dict(actual_model=LOADED_ID if ct else None, backend='CTranslate2/faster-whisper',
+                    backend_version=backend_version, precision=getattr(ct,'compute_type',None),
+                    device=getattr(ct,'device',None))
+    CONTROL=Controller(park,load,describe)
     CONTROL.operate({'operation':'park'})
     control=serve_control(CONTROL,'whisper.sock')
     server=HTTPServer(('127.0.0.1',8179),Handler)
