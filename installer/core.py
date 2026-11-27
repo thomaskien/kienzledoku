@@ -29,7 +29,7 @@ from kienzledoku_config import DEFAULT_COMMANDER_URL
 
 from installer import mac_memory
 
-VERSION = '1.8.7'
+VERSION = '1.8.8'
 SEPARATE_CLIENT = (ROOT.parent / 'commander-installer').is_file()
 from installer.options import SERVER_ROLES, ASR_MODELS, roles, local_role
 GRADES = ('basis', 'gruendlich', 'sehr_gruendlich')
@@ -517,6 +517,7 @@ class Installer:
                 self.run([python,'-m','venv',version/'asr-venv'])
                 from installer.locked_dependencies import install_locked
                 install_locked(version/'asr-venv/bin/python', ROOT/'installer/dependency-locks/macos-asr-py312.txt', version/'asr-dependencies.json', self.run)
+                self.run([version/'asr-venv/bin/python', version/'kienzledoku_vad.py'])
                 if cfg['asr_model']=='turbo-int8':
                     info=json.loads((ROOT/'installer/asr-turbo-mlx.json').read_text())
                     for entry in info:

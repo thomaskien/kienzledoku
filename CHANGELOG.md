@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## 1.8.8 — macOS, 27.11.2026
+
+- KienzleFon kann auf dem Mac wie unter Linux für jeden Whisper-Aufruf die Sprachaktivitätserkennung einschalten. Bei reiner Stille liefert der Commander einen leeren Text und bestätigt `vad_no_speech`. Wortzeiten beziehen sich auf die ursprüngliche Aufnahme.
+
 ## 1.8.7 — Mac-Commander, 27.11.2026
 
 - Der Installer bietet dieselben neun LLM-Profile wie unter Linux an. Gemma 4 E4B und 26B-A4B bleiben auswählbar. Gemma 4 31B entfällt auch beim Laden einer früher gespeicherten Installerauswahl.

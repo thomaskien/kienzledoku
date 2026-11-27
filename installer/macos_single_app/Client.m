@@ -75,7 +75,7 @@ static BOOL AcceptsURL(NSURL *url) {
     if (self.logAttempted) return;
     self.logAttempted = YES;
     NSURL *desktop = [NSFileManager.defaultManager URLsForDirectory:NSDesktopDirectory inDomains:NSUserDomainMask].firstObject;
-    NSString *name = [NSString stringWithFormat:@"KienzleDoku-1.8.7-Einrichtung-%@.log", NSUUID.UUID.UUIDString];
+    NSString *name = [NSString stringWithFormat:@"KienzleDoku-1.8.8-Einrichtung-%@.log", NSUUID.UUID.UUIDString];
     NSURL *url = [desktop URLByAppendingPathComponent:name];
     if (!url) return;
     int fd = open(url.fileSystemRepresentation, O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC, 0600);

@@ -13,6 +13,8 @@ Kienzlefon-AI-Installer und dessen Server-Snapshot nicht.
 | ASR | `mlx-community/whisper-large-v3-mlx` @ `49e6aa2…` | MLX/Metal | `POST /v1/asr/final-block`, Port 8179 |
 | Diarisierung | `pyannote/speaker-diarization-community-1` @ `3533c8c…` | PyTorch MPS | `POST /v1/diarize`, Port 8183 |
 
+Ab Mac-Commander 1.8.8 aktiviert das optionale Formularfeld `kienzlefon_vad=true` für den jeweiligen Aufruf von `/v1/asr/final-block` den Silero-Sprachfilter. Er funktioniert mit Whisper Large v3 und Turbo. Die Antwort bestätigt `decoder.vad_filter` und enthält `vad_no_speech`. Bei reiner Stille ist dieser Wert `true`, Text und Wortliste sind leer. Bei erkannter Sprache ist er `false`. Die Zeitangaben beziehen sich auf die ursprüngliche Aufnahme. Ohne das Feld gilt das bisherige Mac-Antwortformat und der serverseitige Filter ist aus.
+
 Das LLM verwendet auf dem 32-GB-Mac ein dokumentationsgerechtes Ein-Slot-Profil
 mit insgesamt 32.768 Token Kontext und F16-KV-Cache. Modell, Alias,
 Thinking-Einstellung und HTTP-Vertrag sind identisch mit dem produktiven
