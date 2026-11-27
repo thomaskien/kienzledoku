@@ -1,4 +1,4 @@
-# kienzledoku 1.8.7 für Ubuntu 24.04/26.04 x86_64
+# kienzledoku 1.8.8 für Ubuntu 24.04/26.04 x86_64
 
 Das Archiv entpacken, ein Terminal im entpackten Ordner öffnen und ausführen:
 
@@ -42,6 +42,12 @@ er die GPU-UUIDs, damit die Dienste auch bei geänderter Nummerierung auf der
 gewählten Karte starten.
 
 Whisper Large v3 und Large v3 Turbo arbeiten beide mit CUDA INT8/FP32.
+Ab 1.8.8 unterstützt der Whisper-Endpunkt `/v1/asr/final-block` das optionale
+Formularfeld `kienzlefon_vad`. Mit `true` aktiviert der Aufrufer die
+Sprachaktivitätserkennung. Das Ergebnisfeld `vad_no_speech` zeigt an, ob
+der Filter die gesamte Aufnahme als Stille eingestuft hat. Ohne Angabe
+bleibt die Sprachaktivitätserkennung ausgeschaltet.
+
 Sie wählen das Whisper-Modell, die zu installierenden LLMs und deren Betriebsart.
 Die Liste enthält auch Gemma 4 E4B QAT Q4_0. Der Installer vergleicht die
 gemessene Prozessspitze für das jeweilige Modell mit dem physischen VRAM der
@@ -63,7 +69,7 @@ Der Commander läuft als systemd-Dienst. Den Status zeigt
 T2med-Aktivierung: **Drittanbieter-Zugriffe verwalten → Per Produktcode aktivieren →
 Produktcode `kienzledoku` eingeben und bestätigen**. Danach erscheint
 **Dr. Thomas Kienzle - KienzleDoku** mit einem **grünen Statuspunkt**.
-Das Linux-Paket 1.8.7 enthält den endgültigen Hersteller-Key in kompilierten
+Das Linux-Paket 1.8.8 enthält den endgültigen Hersteller-Key in kompilierten
 Binärdateien. Für die URL den aktivierten **KienzleDoku**-Eintrag verwenden.
 Öffentliche Quellcode-Builds ohne privaten Build-Eingang verwenden weiterhin den Demo-Key. Die verlinkte GitHub-Anleitung zeigt alle Schritte mit Bildern.
 
