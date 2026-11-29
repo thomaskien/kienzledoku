@@ -6,6 +6,8 @@ import json
 import os
 import secrets
 import shutil
+import subprocess
+import sys
 import threading
 import time
 import webbrowser
@@ -38,6 +40,9 @@ def run_settings(no_browser=False, window_opener=None, setup=False):
     fields_to_show = [field for field in FIELDS if not setup or field[0] in ('connection', 'commander')]
     result = False
     can_uninstall = not setup and os.environ.get('KIENZLEDOKU_UNIFIED_CLIENT') == '1'
+    can_benchmark = not setup and sys.platform == 'linux'
+    bench_lock = threading.Lock()
+    bench_process = None
     csrf = secrets.token_urlsafe(32)
     stopped = threading.Event()
     class Handler(SecureLocalHandler, BaseHTTPRequestHandler):
@@ -76,6 +81,8 @@ def run_settings(no_browser=False, window_opener=None, setup=False):
                        '<button name="action" value="close">Schließen</button>')
             if can_uninstall:
                 buttons += '<p><button name="action" value="uninstall">Client deinstallieren …</button></p>'
+            if can_benchmark:
+                buttons += '<button type="button" id="bench">KienzleBench starten</button> <span id="bench-status" role="status"></span>'
             key_field = '<label>Commander-Zugang (leer = unverändert)<input type="password" name="commander_token" autocomplete="new-password"></label>'
             if not setup and not production_build():
                 key_field += '<label>Eigener API-Key für Direktbetrieb (leer = unverändert)<input type="password" name="direct_key" autocomplete="new-password"></label>'
@@ -92,7 +99,19 @@ button{padding:12px 16px;margin:8px 4px 0 0}p{line-height:1.5}.notice{white-spac
 <p>%s
 Die Zertifikatsausnahme betrifft ausschließlich das eingetragene T2med-Ziel. Änderungen gelten für den nächsten Patientenvorgang.</p>
 %s</form>
-<script>window.addEventListener('kienzledoku-close-request',()=>{window.close();});</script></html>'''
+<script>window.addEventListener('kienzledoku-close-request',()=>{window.close();});
+const bench = document.getElementById('bench');
+if (bench) bench.onclick = async () => {
+    bench.disabled = true;
+    const status = document.getElementById('bench-status');
+    try {
+        const body = new URLSearchParams({action:'start_bench', csrf:document.querySelector('[name=csrf]').value});
+        const response = await fetch('/', {method:'POST', body});
+        if (!response.ok) throw new Error();
+        status.textContent = await response.text();
+    } catch { status.textContent = 'KienzleBench konnte nicht gestartet werden.'; }
+    finally { bench.disabled = false; }
+};</script></html>'''
                     % (config.RECORD_VERSION, heading, config.RECORD_VERSION, heading, explanation, html.escape(state['message']), csrf, ''.join(fields), key_field, key_note, buttons)).encode('utf-8')
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
@@ -115,7 +134,7 @@ Die Zertifikatsausnahme betrifft ausschließlich das eingetragene T2med-Ziel. Ä
             else:
                 self.page()
         def do_POST(self):
-            nonlocal result
+            nonlocal result, bench_process
             if not self.authorize():
                 return
             state['last'] = time.monotonic()
@@ -124,6 +143,26 @@ Die Zertifikatsausnahme betrifft ausschließlich das eingetragene T2med-Ziel. Ä
                 if not secrets.compare_digest(form.get('csrf', [''])[0], csrf):
                     self.send_error(403); return
                 action = form.get('action', [''])[0]
+                if action == 'start_bench' and can_benchmark:
+                    with bench_lock:
+                        if bench_process is not None and bench_process.poll() is None:
+                            message = 'KienzleBench läuft bereits.'
+                        else:
+                            try:
+                                bench_process = subprocess.Popen(['/usr/local/bin/kienzlebench'],
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, start_new_session=True)
+                                message = 'KienzleBench startet im Browser.'
+                            except OSError:
+                                message = 'KienzleBench konnte nicht gestartet werden. Bitte den Linux-Installer erneut ausführen.'
+                    data = message.encode('utf-8')
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/plain; charset=utf-8')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('Content-Length', str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 if action == 'uninstall' and can_uninstall:
                     result = 'uninstall'
                     state['message'] = 'Bitte bestätigen Sie die Auswahl im Mac-Dialog.'

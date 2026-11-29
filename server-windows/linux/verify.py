@@ -26,14 +26,60 @@ def expected_baseline(cfg):
     if cfg.get('remote_diar_url') or 'diar' not in cfg.get('enabled_roles',('asr','diar','llm')):diar=False
     return {'asr':asr,'diar':diar,'llm':(('@' if cfg.get('quality_models') else '')+resident) if resident else None}
 
-def check_worker(before, current, require_loaded):
-    # INT8 workers discard model objects when parked. Legacy workers retain CT2.
-    keys = ('pid', 'model', 'compute_type') if 'compute_type' in before else ('pid', 'ct2_object_id', 'shared_object_id')
-    for key in keys:
-        assert current[key] == before[key], ('Whisper-Prozess oder Modell gewechselt', key)
-    assert current['ready'] == current['loaded']
-    if require_loaded:
-        assert current['loaded'] and current.get('ct2_loaded', True)
+def whisper_status(directory):
+    deadline = time.monotonic() + 600
+    while True:
+        with socket.socket(socket.AF_UNIX) as connection:
+            connection.settimeout(10)
+            connection.connect(str(Path(directory) / 'whisper.sock'))
+            connection.sendall(b'{"operation":"status"}\n')
+            with connection.makefile('rb') as stream:
+                reply = json.loads(stream.readline(65537))
+        if reply.get('ok') is not True:
+            raise ValueError('Der Whisper-Dienst konnte seinen Status nicht liefern.')
+        state = reply['state']
+        if not state.get('changing'):
+            return state
+        if time.monotonic() >= deadline:
+            raise ValueError('Whisper hat den Modellwechsel innerhalb von zehn Minuten nicht abgeschlossen.')
+        time.sleep(.5)
+
+
+def check_worker(before, current, require_loaded, expected_model=None):
+    fields = before.keys() | current.keys()
+    stable = ['pid']
+    required = {'ready', 'loaded'}
+    if fields.intersection(('ct2_object_id', 'shared_object_id', 'ct2_loaded')):
+        # This worker retains both objects even when the weights are parked.
+        stable.extend(('ct2_object_id', 'shared_object_id'))
+        required.add('ct2_loaded')
+    elif 'compute_type' in fields:
+        # Earlier INT8 workers always reported the configured model and precision.
+        stable.extend(('model', 'compute_type'))
+    else:
+        stable.extend(('backend', 'backend_version'))
+        # INT8 workers release the model object when parked. Its observed
+        # properties are comparable only when both snapshots have a loaded model.
+        observed = ('actual_model', 'precision', 'device')
+        required.update(observed)
+        if before.get('loaded') and current.get('loaded'):
+            stable.extend(observed)
+
+    required.update(stable)
+    for state in (before, current):
+        missing = required.difference(state)
+        if missing:
+            raise ValueError('Whisper-Status unvollständig. Fehlende Felder: ' + ', '.join(sorted(missing)))
+        if type(state['loaded']) is not bool or state['ready'] is not state['loaded']:
+            raise ValueError('Whisper meldet widersprüchliche Werte für Ladezustand und Bereitschaft.')
+        actual_model = state.get('actual_model')
+        if state['loaded'] and expected_model and actual_model is not None and actual_model != expected_model:
+            raise ValueError(f'Whisper meldet das Modell {actual_model}. Erwartet wird {expected_model}.')
+    for key in stable:
+        if before[key] != current[key]:
+            raise ValueError(f'Whisper-Prozess oder Modell hat sich während der Abschlussprüfung geändert ({key}).')
+    if require_loaded and not (current['loaded'] and current.get('ct2_loaded', True)):
+        raise ValueError('Whisper sollte nach der Audioprüfung wieder geladen und bereit sein.')
 
 
 def main():
@@ -43,6 +89,8 @@ def main():
     host='127.0.0.1' if cfg['host']=='0.0.0.0' else cfg['host']
     base='http://'+host+':'+str(cfg['port'])
     wanted_baseline=expected_baseline(cfg)
+    expected_model = {'whisper': 'large-v3', 'whisper-turbo': 'large-v3-turbo'}.get(
+        Path(cfg.get('asr_model_path', '')).name)
     def get(path,body=None,content_type='application/json',final=False,auth=True):
         headers={'Content-Type':content_type}
         if auth:headers['Authorization']='Bearer '+token
@@ -61,13 +109,6 @@ def main():
             except (OSError,ValueError):pass
             time.sleep(.5)
         raise AssertionError('ASR-Grundzustand wurde nicht erreicht.')
-    def worker(name,directory):
-        with socket.socket(socket.AF_UNIX) as s:
-            s.settimeout(10);s.connect(str(Path(directory)/name))
-            s.sendall(b'{"operation":"status"}\n')
-            result=json.loads(s.makefile('rb').readline(65537))
-        assert result['ok'] is True
-        return result['state']
     before=baseline()
     roles=set(cfg.get('enabled_roles',('asr','diar','llm')))
     if roles!={'asr','diar','llm'} or cfg.get('remote_diar_url') or cfg.get('remote_llm_url'):
@@ -91,7 +132,7 @@ def main():
     group=subprocess.check_output(['systemctl','show','kienzledoku-ai.slice','-p','ControlGroup','--value'],text=True).strip()
     cgroup=Path('/sys/fs/cgroup')/group.lstrip('/')
     memory_events_before=dict(line.split() for line in (cgroup/'memory.events').read_text().splitlines())
-    original=worker('whisper.sock',cfg['control_dir'])
+    original=whisper_status(cfg['control_dir'])
     profiles=get('/v1/runtime/profiles')
     assert all(p['context_per_slot'] in (8192,32768) and p['slots']==1 for p in profiles['data'])
     if cfg.get('auth_enabled',True):
@@ -136,6 +177,10 @@ def main():
                            f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="language"\r\n\r\nde\r\n--{boundary}--\r\n').encode()
                 asr=get('/v1/asr/final-block',multipart,'multipart/form-data; boundary='+boundary)
                 assert isinstance(asr.get('text'),str) and asr['text'].strip()
+                # The INT8 endpoint identifies the selected model even if it is
+                # parked again before the next status request.
+                if expected_model and 'model' in asr and asr['model'] != 'whisper-' + expected_model:
+                    raise ValueError(f'Der Whisper-Endpunkt meldet ein anderes Modell als {expected_model}.')
                 diar=get('/v1/diarize?num_speakers=1',wav,'audio/wav',True)
                 assert diar['ok'] and isinstance(diar['segments'],list) and diar['segments']
                 response=get('/v1/documentation/extract',json.dumps(dict(recording_finalized=True,
@@ -144,8 +189,8 @@ def main():
                 document=response['documentation']
                 assert set(document)==set(cfg.get('enabled_fields',['anamnese','befund','therapie','prozedere']))
                 assert all(isinstance(v,str) for v in document.values()) and any(document.values())
-                restored=baseline();current=worker('whisper.sock',cfg['control_dir'])
-                check_worker(original,current,wanted_baseline['asr'])
+                restored=baseline();current=whisper_status(cfg['control_dir'])
+                check_worker(original,current,wanted_baseline['asr'],expected_model)
                 result['cycles'].append(dict(number=number+1,elapsed_s=time.monotonic()-started,
                     asr_characters=len(asr['text']),diar_segments=len(diar['segments']),
                     used_quality=response['commander']['used_quality'],
@@ -166,8 +211,8 @@ def main():
             assert set(document)==set(cfg.get('enabled_fields',['anamnese','befund','therapie','prozedere']))
             assert response['usage']['prompt_tokens'] >= (4500 if context == 8192 else 20000)
             baseline()
-            current=worker('whisper.sock',cfg['control_dir'])
-            check_worker(original,current,wanted_baseline['asr'])
+            current=whisper_status(cfg['control_dir'])
+            check_worker(original,current,wanted_baseline['asr'],expected_model)
             result['context_stress']=dict(input_tokens=response['usage']['prompt_tokens'],
                 output_tokens=response['usage']['completion_tokens'],elapsed_s=time.monotonic()-started,
                 asr_restored=True,worker_identity_preserved=True)

@@ -1,4 +1,4 @@
-# kienzledoku 1.8.8 für Ubuntu 24.04/26.04 x86_64
+# kienzledoku 1.8.10 für Ubuntu 24.04/26.04 x86_64
 
 Das Archiv entpacken, ein Terminal im entpackten Ordner öffnen und ausführen:
 
@@ -69,7 +69,7 @@ Der Commander läuft als systemd-Dienst. Den Status zeigt
 T2med-Aktivierung: **Drittanbieter-Zugriffe verwalten → Per Produktcode aktivieren →
 Produktcode `kienzledoku` eingeben und bestätigen**. Danach erscheint
 **Dr. Thomas Kienzle - KienzleDoku** mit einem **grünen Statuspunkt**.
-Das Linux-Paket 1.8.8 enthält den endgültigen Hersteller-Key in kompilierten
+Das Linux-Paket 1.8.10 enthält den endgültigen Hersteller-Key in kompilierten
 Binärdateien. Für die URL den aktivierten **KienzleDoku**-Eintrag verwenden.
 Öffentliche Quellcode-Builds ohne privaten Build-Eingang verwenden weiterhin den Demo-Key. Die verlinkte GitHub-Anleitung zeigt alle Schritte mit Bildern.
 
@@ -123,4 +123,20 @@ Nach einem Betriebssystem-Upgrade den Installer erneut ausführen. Der Client
 wird neu gebaut, die KI-Python-Umgebungen werden geprüft und llama.cpp für das
 aktuelle Betriebssystem neu kompiliert.
 
-KienzleBench 1.3 liegt als `Kienzlebench-1.3-Linux` im entpackten Ordner. Starten Sie es aus einem beschreibbaren Ordner.
+## KienzleBench starten
+
+Ab Linux 1.8.10 richtet der Installer für Client, Server und kombinierte
+Installationen den Shell-Befehl `kienzlebench` ein. Er funktioniert aus jedem
+Verzeichnis. Im Record-Client öffnet **Einstellungen → KienzleBench starten**
+dieselbe Browseroberfläche. Mit `kienzlebench -version` lässt sich die
+beigelegte Version 1.3 prüfen.
+
+Beim Start über SSH gibt `kienzlebench -no-open -stay` eine lokale URL aus.
+Leiten Sie den darin angezeigten Port per SSH auf Ihren Arbeitsplatz weiter
+und öffnen Sie dort die vollständige URL. Berichte und KienzleBench-Einstellungen
+liegen pro Benutzer unter `~/.local/share/kienzlebench/` (bei gesetztem
+`XDG_DATA_HOME` unter `$XDG_DATA_HOME/kienzlebench/`).
+
+Die Serverprüfung unterstützt den aktuellen Status von Whisper Large v3 und
+Turbo. Sie wartet bei einem Modellwechsel auf einen stabilen Status und prüft
+die Modellidentität auch nach der Rückkehr aus dem Standby.

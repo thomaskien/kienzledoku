@@ -328,6 +328,11 @@ def uninstall(choice,remove_models,remove_settings):
     if server:
         if os.geteuid()==0: local.execute(Uninstaller.options('server',remove_models,remove_settings))
         else: subprocess.run(['sudo',*helper],check=True)
+    owners = ([f'client-{os.getuid()}'] if client else []) + (['server'] if server else [])
+    for owner in owners:
+        if (Path('/usr/local/lib/kienzledoku-bench/components')/owner).is_file():
+            privilege = [] if os.geteuid() == 0 else ['sudo']
+            subprocess.run([*privilege,'/usr/bin/python3',str(ROOT/'linux/install_bench.py'),'remove',owner],check=True)
     print(f'\nKienzledoku {VERSION} deinstalliert. Modelle: '+
           ('entfernt' if remove_models else 'beibehalten')+'; Einstellungen: '+
           ('entfernt.' if remove_settings else 'beibehalten.'))
