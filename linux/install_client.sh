@@ -404,6 +404,7 @@ fi
 
 "$PYTHON3" "$DATA_DIR/kienzledoku_vad.py"
 "$PYTHON3" "$DATA_DIR/kienzledoku.py" --self-test
+sudo /usr/bin/python3 "$SCRIPT_DIR/linux/install_bench.py" install "client-$(id -u)"
 
 echo "kienzledoku record wurde installiert. Bestehende Einstellungen bleiben erhalten."
 echo "Direkt: kienzledoku-record://record · Connect: kienzledoku://record"

@@ -1,0 +1,19 @@
+#!/bin/sh
+# KienzleBench 1.3 stores reports and settings next to its executable.
+set -eu
+umask 077
+source_dir=$(dirname -- "$(readlink -f -- "$0")")
+data_home=${XDG_DATA_HOME:-"$HOME/.local/share"}
+case "$data_home" in /*) ;; *) data_home="$HOME/.local/share" ;; esac
+directory="$data_home/kienzlebench"
+program="$directory/Kienzlebench"
+mkdir -p -- "$directory"
+if ! cmp -s -- "$source_dir/Kienzlebench" "$program" || [ ! -x "$program" ]; then
+    temporary=$(mktemp -- "$directory/.kienzlebench-XXXXXXXX")
+    trap 'rm -f -- "$temporary"' EXIT
+    cp -- "$source_dir/Kienzlebench" "$temporary"
+    chmod 700 -- "$temporary"
+    mv -fT -- "$temporary" "$program"
+    trap - EXIT
+fi
+exec "$program" "$@"

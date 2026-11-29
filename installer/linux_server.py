@@ -36,7 +36,7 @@ def model_request(entry,token):
     if not huggingface and not (entry.get('path')=='whisper/large-v3.pt' and url==whisper_url
                                 and len(sha)==64 and all(c in '0123456789abcdef' for c in sha)):
         raise ValueError('Unerwartete Modellquelle.')
-    headers={'User-Agent':'kienzledoku-installer/1.8.6'}
+    headers={'User-Agent':'kienzledoku-installer/1.8.10'}
     if huggingface and token:headers['Authorization']='Bearer '+token
     return urllib.request.Request(url,headers=headers)
 
@@ -105,7 +105,8 @@ def main():
             download(entry,engine.BASE/'models'/relative,hf)
         cfg['LinuxModelSource']=str(engine.BASE/'models')
         subprocess.run(['systemctl','stop',*engine.UNITS],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-        engine.prepare_host();engine.import_models(cfg);engine.install_audio(cfg)
+        engine.prepare_host();engine.import_models(cfg)
+        engine.install_audio(cfg, whisper_vad_patch=args.source/'linux/whisper-kienzlefon-vad.patch')
         if engine.local_role(cfg, 'llm'):
             engine.build_llama(hw)
         existing=engine.CONFIG/'token.env'
@@ -124,5 +125,6 @@ def main():
         from systemd_start import start_unit
         start_unit(engine.UNITS[0],restart=True)
         subprocess.run([sys.executable,str(target/'control.py'),'start'],check=True)
+        subprocess.run(['/usr/bin/python3', str(args.source/'linux/install_bench.py'), 'install', 'server'], check=True)
         print('Commander installiert. Status: systemctl status kienzledoku-commander',flush=True)
 if __name__=='__main__': main()
