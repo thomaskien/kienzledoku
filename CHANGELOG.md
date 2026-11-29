@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## 1.8.10 — Windows
+
+- Bei gewählter lokaler Sprechertrennung erklärt der Assistent am Tokenfeld und in der Zusammenfassung, wann ein Hugging-Face-Lesetoken benötigt wird. Vollständige lokale Modelle und Modellarchive lassen sich auch ohne Token verwenden.
+- Eine leere Token-Datei wird beim Serverstart des Installers korrekt gelesen. Bei einem frühen Abbruch zeigt der Assistent den Exitcode und die Fehlermeldung des Serverprozesses.
+
 ## 1.8.9 — Windows
 
 - Die Abschlussprüfung unterstützt den aktuellen Status von Whisper Large v3 und Turbo. Sie erkennt die Rückkehr aus dem Standby und meldet einen unerwarteten Prozess- oder Modellwechsel mit der konkreten Ursache.

@@ -84,6 +84,7 @@ try{
     }
     Reset
     Case 'All models valid in WSL avoid store access, downloads and unnecessary local source conversion' {
+        $script:Files[0].gated=$true  # No token is needed when the protected file is already available.
         $script:Probe.RequiredPaths=@();$script:Probe.ReusedFiles=1;$script:Probe.AdditionalBytes=0;$script:ForbidRemote=$true
         Initialize-ModelPlan;Ensure-InstallModels;Set-LinuxModelSources
         Assert ($script:RemoteReads -eq 0 -and $script:Downloads -eq 0 -and $script:WslCalls -eq 0) 'Existing WSL model caused source work.'
@@ -100,6 +101,7 @@ try{
     }
     Reset
     Case 'A local archive is used directly without creating another staging copy' {
+        $script:Files[0].gated=$true  # No token is needed when the protected file is already available.
         $script:Cfg.CacheDirectory=Join-Path $temporary 'archive'
         $source=Get-ContainedPath $script:Cfg.CacheDirectory $script:Files[0].path;Write-Weight $source
         Initialize-ModelPlan;Ensure-InstallModels
@@ -108,6 +110,7 @@ try{
     }
     Reset
     Case 'Only the missing model is read from the store and copied; the store is not rewritten' {
+        $script:Files[0].gated=$true  # No token is needed when the protected file is already available.
         $second=$script:Files[0] | ConvertTo-Json | ConvertFrom-Json;$second.path='b/model.gguf';$script:Files+=,$second
         $script:Probe.RequiredPaths=@('b/model.gguf');$script:Probe.ReusedFiles=1
         $source=Get-ContainedPath $script:Cfg.CacheDirectory $second.path;Write-Weight $source

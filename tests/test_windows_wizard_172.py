@@ -29,6 +29,15 @@ class WindowsWizardTests(unittest.TestCase):
         win.validate(cfg,h)
         cfg['mode']='server'
         with self.assertRaisesRegex(ValueError,'Windows 11'):win.validate(cfg,h)
+    def test_token_notice_only_for_local_speaker_separation_without_token(self):
+        self.cfg.update(mode='server', gpu_uuids=dict.fromkeys(win.GPU_ROLES, self.hw['gpus'][0]['Uuid']))
+        for changes, expected in (({}, True), ({'hf_token': 'hf_test'}, False),
+                                  ({'diarization': False}, False), ({'remote_diar_url': 'http://other:8185'}, False),
+                                  ({'mode': 'client'}, False), ({'server_role': 'llm'}, False)):
+            with self.subTest(changes=changes):
+                plan = win.plan(dict(self.cfg, **changes), self.hw)
+                self.assertEqual(win.DIAR_TOKEN_NOTICE in plan['summary'], expected)
+
     def test_suitable_gpu_can_follow_an_unsupported_adapter(self):
         info=copy.deepcopy(self.info);info['previous']=None
         info['hardware']['Gpus'].insert(0,dict(Index=1,Uuid='GPU-00000000-0000-0000-0000-000000000002',Name='small adapter',VramMiB=2048))

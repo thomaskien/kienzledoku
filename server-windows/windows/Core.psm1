@@ -504,7 +504,10 @@ function Get-Download([string]$Url, [string]$Destination, [string]$Token='', [lo
     } finally { $client.Dispose(); $handler.Dispose() }
 }
 function Test-HfAccess([string]$Token, [string]$Root) {
-    if (-not $Token -or $Token -notmatch '^hf_[A-Za-z0-9]+$') { throw 'Ein gültiger Hugging-Face-Read-Token wird benötigt.' }
+    if ([string]::IsNullOrWhiteSpace($Token)) {
+        throw 'Ohne Hugging-Face-Lesetoken kann die lokale Sprechertrennung nicht eingerichtet werden. Das Modell pyannote Community-1 fehlt oder ist unvollständig. Geben Sie einen Lesetoken mit Modellzugriff ein oder wählen Sie ein vollständiges Modellarchiv als Quelle.'
+    }
+    if ($Token -notmatch '^hf_[A-Za-z0-9]+$') { throw 'Der eingegebene Hugging-Face-Token hat ein ungültiges Format. Für die lokale Sprechertrennung wird ein Lesetoken mit Zugriff auf pyannote Community-1 benötigt.' }
     $file = @(Read-Json (Join-Path $Root 'audio-files.json') | Where-Object { $_.path -eq 'pyannote/config.yaml' })[0]
     $temporary = Join-Path ([IO.Path]::GetTempPath()) ('kienzledoku-access-' + [Guid]::NewGuid().ToString('N'))
     try {

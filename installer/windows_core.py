@@ -21,9 +21,11 @@ ROOT = Path(__file__).resolve().parents[1]
 PAYLOAD = ROOT.parent if (ROOT.parent/'server/models.json').exists() else ROOT
 SERVER = PAYLOAD/'server' if (PAYLOAD/'server').exists() else ROOT/'server-windows'
 BRIDGE = PAYLOAD/'WizardBridge.ps1' if (PAYLOAD/'WizardBridge.ps1').exists() else ROOT/'windows/WizardBridge.ps1'
-VERSION = '1.8.9'
+VERSION = '1.8.10'
 from installer.options import SERVER_ROLES, ASR_MODELS, local_role, roles
 CATALOG = json.loads((SERVER/'models.json').read_text(encoding='utf-8-sig'))
+DIAR_TOKEN_NOTICE = ('Ohne Hugging-Face-Lesetoken ist die lokale Sprechertrennung nur möglich, wenn das Modell '
+                     'pyannote Community-1 bereits vollständig auf diesem Rechner oder im gewählten Modellarchiv liegt.')
 GPU_ROLES = {'asr': 'Whisper', 'diar': 'Sprechertrennung', 'llm': 'Dokumentationsmodell'}
 reference = SERVER/'windows/vram-reference.json'
 if not reference.is_file():
@@ -168,7 +170,7 @@ def bootstrap(hw=None, support=None):
                            reason='Die Voraussetzungen für den lokalen Server fehlen.'))
     public_hw = {k:v for k,v in hw.items() if k!='info'}
     return dict(version=VERSION,platform='windows',hardware=public_hw,models=models,defaults=cfg,
-                production_key=production_build(ROOT),docs_url=DOCS,
+                production_key=production_build(ROOT),docs_url=DOCS,diar_token_notice=DIAR_TOKEN_NOTICE,
                 audio_models={key: dict(bytes=size, peak_mib=PEAK_MIB[key]) for key,size in audio_sizes().items()},
                 fields=[dict(id=f,label=DOCUMENT_LABELS[f],default=f in DEFAULT_DOCUMENT_FIELDS) for f in DOCUMENT_FIELDS],
                 default_prompt=standard_prompt(),
@@ -243,6 +245,8 @@ def plan(cfg, hw=None):
             lines.append('Whisper: '+cfg['asr_model']+(' · beim ersten Audioblock laden' if cfg['asr_on_demand'] else ' · beim Start laden'))
         if local_role(cfg,'diar'):
             download += sizes['pyannote']
+            if not cfg['hf_token'].strip():
+                lines.append(DIAR_TOKEN_NOTICE)
             lines.append('Sprechertrennung: '+dict(resident='immer geladen',with_asr='zusammen mit Whisper',serial='seriell')[cfg['diarization_mode']])
         if cfg['remote_llm_url']: lines.append('LLM über anderen Commander: '+cfg['remote_llm_url'])
         if cfg['remote_diar_url']: lines.append('Sprechertrennung über '+cfg['remote_diar_url'])

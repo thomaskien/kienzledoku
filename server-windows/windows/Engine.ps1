@@ -16,7 +16,7 @@ $script:Root=Split-Path -Parent $PSScriptRoot
 $script:CodeUpdate=$null
 $script:Token=''
 if ($script:Cfg.TokenFile -and (Test-Path -LiteralPath $script:Cfg.TokenFile)) {
-    $script:Token=(Get-Content -LiteralPath $script:Cfg.TokenFile -Raw -Encoding UTF8).Trim()
+    $script:Token=([IO.File]::ReadAllText($script:Cfg.TokenFile)).Trim()
 }
 $script:ProgressPath=Join-Path $script:Cfg.StateDirectory 'progress.json'
 $script:LogPath=Join-Path $script:Cfg.StateDirectory 'installation.log'

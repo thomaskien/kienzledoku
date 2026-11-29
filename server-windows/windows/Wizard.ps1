@@ -135,7 +135,7 @@ $script:HfToken.UseSystemPasswordChar=$true
 if($env:HF_TOKEN){$script:HfToken.Text=$env:HF_TOKEN}
 elseif(Test-Path (Join-Path $env:USERPROFILE '.cache/huggingface/token')){$script:HfToken.Text=([string](Get-Content (Join-Path $env:USERPROFILE '.cache/huggingface/token') -Raw)).Trim()}
 if($script:Previous -and $script:Previous.TokenFile -and (Test-Path -LiteralPath $script:Previous.TokenFile)){$script:HfToken.Text=([string](Get-Content -LiteralPath $script:Previous.TokenFile -Raw)).Trim()}
-$null=Label $p 'Der Zugriff wird geprüft. Die Bedingungen für pyannote Community-1 müssen im HF-Konto akzeptiert sein.' 24 ($y+157) 850 40
+$null=Label $p 'Ohne Hugging-Face-Lesetoken ist die lokale Sprechertrennung nur mit einem vollständigen Modell auf diesem Rechner oder im Modellarchiv möglich. Für den Download die Modellbedingungen akzeptieren.' 24 ($y+157) 850 40
 $link=New-Object Windows.Forms.LinkLabel;$link.Text='pyannote-Modellseite öffnen';$link.Location=New-Object Drawing.Point(24,($y+202));$link.Size=New-Object Drawing.Size(400,26);$p.Controls.Add($link)
 $link.Add_LinkClicked({Start-Process 'https://huggingface.co/pyannote/speaker-diarization-community-1'})
 $savedModelOptions=Get-ModelOptions $script:Previous
@@ -271,7 +271,6 @@ function Update-Reserve {
 }
 function Build-Config {
     $models=@(Selected-Models);if(-not $models.Count -and $script:DownloadRadio.Checked){Stop-WizardInput 'Mindestens ein Modell auswählen.' 1 $script:ModelChecks[$script:ModelOrder[0]]}
-    if(-not ([string]$script:HfToken.Text).Trim() -and (!$script:Previous -or 'diar' -in @(Get-LocalGpuRoles $script:Previous))){Stop-WizardInput 'Hugging-Face-Token eingeben.' 1 $script:HfToken}
     $cache=([string]$script:Cache.Text).Trim()
     if(-not $cache -or -not [IO.Path]::IsPathRooted($cache)){Stop-WizardInput 'Bitte einen vollständigen Pfad für das Modellarchiv eingeben.' 0 $script:Cache}
     try{$cache=[IO.Path]::GetFullPath($cache)}catch{Stop-WizardInput 'Bitte den Pfad für das Modellarchiv prüfen.' 0 $script:Cache}

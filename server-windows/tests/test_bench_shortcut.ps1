@@ -60,15 +60,15 @@ try{
     Assert ([IO.File]::ReadAllText($report) -ceq 'keep') 'User report was removed'
     # Exercise the actual reboot branch of the bridge with synthetic engine results.
     $bridge=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'windows/WizardBridge.ps1'),[ref]$null,[ref]$null)
-    $restart=$bridge.Find({param($node) $node -is [Management.Automation.Language.IfStatementAst] -and $node.Clauses[0].Item1.Extent.Text.Contains('$code -eq 3010')},$true)
+    $restart=$bridge.Find({param($node) $node -is [Management.Automation.Language.IfStatementAst] -and $node.Clauses[0].Item1.Extent.Text.Contains('$outcome.RestartRequired')},$true)
     Assert ($null -ne $restart) 'WSL reboot handling missing'
     $branch=[scriptblock]::Create($restart.Extent.Text)
     $script:maintenanceRuns=0
     function Install-KienzledokuMaintenance {$script:maintenanceRuns++}
-    $engineStatus=@{RestartRequired=$true}
-    $Operation='Install';$code=3010;& $branch
-    $code=1;& $branch
-    $Operation='Uninstall';$code=3010;& $branch
+    $outcome=@{RestartRequired=$true}
+    $Operation='Install';& $branch
+    $outcome.RestartRequired=$false;& $branch
+    $Operation='Uninstall';$outcome.RestartRequired=$true;& $branch
     Assert ($script:maintenanceRuns -eq 1) 'Shared tools must be registered on the confirmed install reboot'
     Write-Output 'PASS KienzleBench installation, shortcut target, repair, repeated setup and selective cleanup'
 }finally{

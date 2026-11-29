@@ -1,6 +1,6 @@
-# kienzledoku 1.8.9 für Windows x64
+# kienzledoku 1.8.10 für Windows x64
 
-`kienzledoku-1.8.9-windows-x64-setup.exe` öffnen und **Client**, **Server** oder
+`kienzledoku-1.8.10-windows-x64-setup.exe` öffnen und **Client**, **Server** oder
 **Client und Server** wählen. Die Vorbereitung wird sofort sichtbar angezeigt;
 anschließend führt derselbe Wizard-Aufbau wie auf dem Mac durch Komponenten,
 Verbindungen, Modelle, Dokumentation und Zusammenfassung. Erst danach beginnt

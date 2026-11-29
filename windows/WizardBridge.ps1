@@ -25,20 +25,28 @@ function Run-Engine([string]$Operation,[string]$Config,$Options=@()){
     $info=New-Object Diagnostics.ProcessStartInfo
     $info.FileName=Join-Path $env:windir 'System32/WindowsPowerShell/v1.0/powershell.exe'
     $info.Arguments=ConvertTo-NativeArguments $arguments;$info.UseShellExecute=$false;$info.CreateNoWindow=$true
+    $info.RedirectStandardError=$true
     $process=[Diagnostics.Process]::Start($info)
-    try{$process.WaitForExit();$code=$process.ExitCode}finally{$process.Dispose()}
-    if($code -ne 0){
-        $engineStatus=Read-Json (Join-Path $env:LOCALAPPDATA 'kienzledoku-server/progress.json')
-        if($Operation -eq 'Install' -and $code -eq 3010 -and $engineStatus.RestartRequired){
-            # The installed resume shortcut finishes in the standalone server wizard.
-            # Register shared tools before the temporary setup package disappears.
-            Install-KienzledokuMaintenance
-        }
-        if($engineStatus -and $engineStatus.Message){throw $engineStatus.Message}
-        throw "Servervorgang nicht abgeschlossen (Exitcode $code)."
+    try {
+        $errorOutput=$process.StandardError.ReadToEndAsync()
+        $process.WaitForExit()
+        $code=$process.ExitCode
+        $stderr=$errorOutput.GetAwaiter().GetResult().Trim()
+    } finally { $process.Dispose() }
+    $engineStatus=$null
+    $statusPath=Join-Path $env:LOCALAPPDATA 'kienzledoku-server/progress.json'
+    if([IO.File]::Exists($statusPath)){
+        try { $engineStatus=Read-Json $statusPath } catch { Write-Verbose 'Serverstatus konnte nicht gelesen werden.' }
     }
-    $engineStatus=Read-Json (Join-Path $env:LOCALAPPDATA 'kienzledoku-server/progress.json')
-    if(!$engineStatus.Finished -or !$engineStatus.Success){throw 'Der Server hat keinen erfolgreichen Abschluss bestätigt.'}
+    $outcome=Get-OperationResult $engineStatus $code
+    if($outcome.Success){return}
+    if($Operation -eq 'Install' -and $outcome.RestartRequired){
+        # Register shared tools before the temporary setup package disappears.
+        Install-KienzledokuMaintenance
+    }
+    $message=$outcome.Message
+    if($stderr){$message+="`r`n`r`nFehlermeldung des Serverprozesses:`r`n"+$stderr}
+    throw $message
 }
 $held=$false;$mutex=$null
 try {

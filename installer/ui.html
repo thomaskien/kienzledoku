@@ -277,6 +277,7 @@
           <div class="switch-line"><div><strong>Sprechertrennung</strong><small>Kennzeichnet unterschiedliche Sprecher im Transkript.</small></div><label class="check-line"><input type="checkbox" id="diarization"><span>Aktiv</span></label></div>
           <label class="field" id="diarization-mode-field"><span>Speichernutzung der Sprechertrennung</span><select id="diarization_mode"><option value="resident">Immer geladen</option><option value="with_asr">Zusammen mit Whisper</option><option value="serial">Seriell – nach Whisper, vor dem LLM</option></select><small>Immer geladen vermeidet erneutes Laden. Zusammen mit Whisper folgt dessen Lade- und Entladezeitpunkt. Seriell gibt den Speicher zwischen den Schritten frei. Bei serieller Sprechertrennung folgt sie auch im verschärft seriellen Modus direkt auf die abgeschlossenen Whisper-Blöcke.</small><small id="mac-diarization-memory">Mac-Richtwert: ca. 0,6 GB frisch geladen; im kurzen M4-Test bis 5,2 GB während der Verarbeitung. Etwa 6 GB Arbeitsreserve einplanen; längere Gespräche können mehr benötigen.</small></label>
           <label class="field hidden" id="hf-token-field"><span>Hugging-Face-Token <small id="hf-token-presence"></small></span><input type="password" id="hf_token" autocomplete="off" spellcheck="false"><small>Für das Modell der Sprechertrennung: <a href="https://huggingface.co/pyannote/speaker-diarization-community-1" target="_blank" rel="noopener noreferrer">Modellbedingungen bei Hugging Face akzeptieren</a> und ein Lesetoken eingeben. Ein vorhandener Token wird vorbelegt und nach erfolgreicher Installation geschützt für spätere Installationen hinterlegt. Ein bereits heruntergeladenes Modell benötigt keinen neuen Token.</small></label>
+          <div id="diar-token-notice" class="notice hidden" role="status"></div>
         </div>
         <section id="mac-memory-plan" class="panel hidden" aria-labelledby="mac-memory-title">
           <h2 id="mac-memory-title" style="margin-top:0">Arbeitsspeicher auf diesem Mac</h2>
@@ -555,6 +556,10 @@
     show('#no-local-models', !localLLM());
     show('#local-model-area', localLLM());
     show('#speech-options', includesServer() && config.server_role !== 'llm');
+    const windows = bootstrap.platform === 'windows';
+    const localDiar = windows && windowsGpuRoles().includes('diar');
+    show('#hf-token-field', windows ? localDiar : config.diarization);
+    show('#diar-token-notice', localDiar && !config.hf_token.trim());
     show('#remote-diar-panel', includesServer() && config.server_role !== 'llm' && config.diarization);
     show('#asr-model-field', includesServer() && ['full','asr'].includes(config.server_role));
     show('#asr-demand-row', config.memory_mode === 'serial' && ['full','asr'].includes(config.server_role));
@@ -918,8 +923,14 @@
     $('#start-uninstall').addEventListener('click', startUninstall);
     $$('input[name="uninstall_mode"], #keep-models, #keep-settings, #confirm-uninstall').forEach(element => element.addEventListener('change', renderUninstallSummary));
     $$('input[name="mode"], input[name="server_role"], input[name="connection_mode"], input[name="network"], input[name="memory_mode"]').forEach(element => element.addEventListener('change', () => { syncConfig(); applyVisibility(); renderFields(); validated = false; }));
-    ['t2med_insecure','auth_enabled','asr_on_demand','diarization','diarization_mode'].forEach(id => $('#' + id).addEventListener('change', () => { syncConfig(); applyVisibility(); show('#hf-token-field', config.diarization); validated = false; }));
-    $$('input[type="text"], input[type="url"], input[type="password"], textarea, select').forEach(element => element.addEventListener('input', () => { if (config) { syncConfig(); if(['remote_llm_url','remote_diar_url'].includes(element.id)){ applyVisibility();renderFields(); } validated = false; } }));
+    ['t2med_insecure','auth_enabled','asr_on_demand','diarization','diarization_mode'].forEach(id => $('#' + id).addEventListener('change', () => { syncConfig(); applyVisibility(); validated = false; }));
+    $$('input[type="text"], input[type="url"], input[type="password"], textarea, select').forEach(element => element.addEventListener('input', () => {
+      if (!config) return;
+      syncConfig();
+      if (element.id === 'hf_token') applyVisibility();
+      if (['remote_llm_url','remote_diar_url'].includes(element.id)) { applyVisibility(); renderFields(); }
+      validated = false;
+    }));
     $('[data-step="3"]').addEventListener('change', () => {
       if (bootstrap.mac_memory) {
         syncConfig();
@@ -1018,7 +1029,10 @@
       config.quality_models = config.quality_models || { basis:'', gruendlich:'', sehr_gruendlich:'' };
       config.fields = Array.isArray(config.fields) ? config.fields : bootstrap.fields.filter(field => field.default).map(field => field.id);
       setText('#version', 'Version ' + bootstrap.version + ' · ' + bootstrap.hardware.arch + ' · ' + bootstrap.hardware.ram_gib + ' GB RAM');
-      readInitialValues(); setText('#hf-token-presence', config.hf_token ? 'Vorhandener Token ist ausgefüllt (verdeckt).' : 'Optional, wenn alle benötigten Modelle bereits vorhanden sind.'); renderModels(); renderFields(); bindEvents(); applyVisibility(); show('#hf-token-field', config.diarization);
+      readInitialValues();
+      if (bootstrap.platform === 'windows') setText('#diar-token-notice', bootstrap.diar_token_notice);
+      else setText('#hf-token-presence', config.hf_token ? 'Vorhandener Token ist ausgefüllt (verdeckt).' : 'Optional, wenn alle benötigten Modelle bereits vorhanden sind.');
+      renderModels(); renderFields(); bindEvents(); applyVisibility();
       $('#loading').remove(); currentStep = 1; renderStep();
     } catch (error) {
       $('#loading').replaceChildren();

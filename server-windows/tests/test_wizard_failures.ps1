@@ -34,7 +34,7 @@ $script:problem=$null;$script:mode='cancel'
 Assert ($null -eq $script:problem -and $script:Page -eq 3) 'Cancelling Commander must return silently'
 $script:mode='apply'
 & $next
-Assert ($script:inputPage -eq 1 -and $script:field -eq $script:HfToken -and $script:problem.Message -match 'Hugging-Face-Token eingeben') 'Missing token must focus the model page field'
+Assert ($script:inputPage -eq 0 -and $script:field -eq $script:Cache -and $script:problem.Message -match 'Pfad für das Modellarchiv') 'An empty optional token must allow validation to reach the invalid archive path and focus that field'
 function Build-Config { @{Models=@('test-model')} }
 function Prepare-Summary { throw 'synthetic summary failure' }
 & $next
