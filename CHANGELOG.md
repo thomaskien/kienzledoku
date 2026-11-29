@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## 1.8.9 — Windows
+
+- Die Abschlussprüfung unterstützt den aktuellen Status von Whisper Large v3 und Turbo. Sie erkennt die Rückkehr aus dem Standby und meldet einen unerwarteten Prozess- oder Modellwechsel mit der konkreten Ursache.
+
 ## 1.8.8 — Windows
 
 - KienzleFon kann die Sprachaktivitätserkennung von Whisper pro Audioblock einschalten. Bei reiner Stille meldet der Server ausdrücklich, dass keine Sprache erkannt wurde, und liefert ein leeres Transkript. Die Option ist bei Neuinstallation und Aktualisierung für Whisper Large v3 und Turbo verfügbar.
