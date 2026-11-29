@@ -96,7 +96,8 @@ def main():
             replace_tree(staged,target,'install_server.py')
         sys.path.insert(0,str(target));import install_server as engine
         hw=engine.selected_hardware(cfg);engine.validate_config(cfg,hw['vram_mib'])
-        entries=[entry for key in cfg['Models'] for entry in engine.catalog(cfg)[key]['files']]
+        catalog = engine.catalog()
+        entries=[entry for key in cfg['Models'] for entry in catalog[key]['files']]
         entries+=engine.audio_files(cfg)
         for entry in entries:
             relative=Path(entry['path'])

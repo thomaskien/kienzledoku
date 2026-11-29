@@ -5,10 +5,10 @@ from installer.options import SERVER_ROLES, local_role
 LLM_RSS = {
     'qwen4-q4': 3.44, '9b-q4': 6.64, '9b-q6': 8.30, '27b-q4': 17.16,
     'gemma-e2b-qat-q4': 2.76, 'gemma4-e4b-qat-q4': 5.32, 'gemma12-qat-q4': 7.58,
-    'gemma12-q8': 12.83, 'gemma26-qat-q4': 14.26, 'gemma31-qat-q4': 19.52,
+    'gemma12-q8': 12.83, 'gemma26-qat-q4': 14.26,
 }
 # Lowest observed system headroom during the corresponding M4 singleton runs.
-M4_REMAINING = {'gemma12-q8': 2.74, 'gemma26-qat-q4': 2.55, 'gemma31-qat-q4': 1.50}
+M4_REMAINING = {'gemma12-q8': 2.74, 'gemma26-qat-q4': 2.55}
 # Large-v3: largest observed RSS. Turbo: larger of RSS and physical footprint.
 WHISPER = {'large-v3': 3.53, 'turbo-int8': 2.49}
 DIAR_BUDGET = 6  # Community-1 peaked at 5.2 GiB footprint on the short M4 recording.
@@ -73,8 +73,6 @@ def recommendation(cfg, ram, catalog):
         if mid in M4_REMAINING and ram <= 32:
             caution = overlap
             evidence = f'Im Einzeltest auf dem M4 mit 32 GiB blieben {gib(M4_REMAINING[mid])} RAM frei.'
-            if mid == 'gemma31-qat-q4':
-                evidence += ' macOS meldete kritischen Speicherdruck.'
         rows.append(dict(id=mid, label=model['label'], active=mid in active, serial=serial, parallel=parallel,
                          caution=caution, evidence=evidence))
     enabled = [r for r in rows if r['active']]
@@ -94,8 +92,6 @@ def recommendation(cfg, ram, catalog):
         heading = 'Serieller Betrieb empfohlen.'
     elif any(r['caution'] for r in enabled):
         heading = 'Serieller Betrieb wegen geringer Reserve im M4-Test empfohlen.'
-    elif ram <= 32 and any(r['id'] == 'gemma31-qat-q4' for r in enabled):
-        heading = 'Gemma 31B erreichte schon im Einzelbetrieb auf dem 32-GiB-M4 kritischen Speicherdruck.'
     elif len(enabled)==0 or not (asr or diar):
         if asr and diar:
             heading = ('Whisper und Sprechertrennung passen voraussichtlich gemeinsam in den RAM.'

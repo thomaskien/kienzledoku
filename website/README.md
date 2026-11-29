@@ -23,7 +23,7 @@ für diese Verwendung bereitgestellt; sie werden ohne Bildbearbeitung übernomme
 
 ## Downloadstand
 
-Die Downloadkarten für Version 1.8.3 verweisen direkt auf den Windows-Installer, das Linux-Archiv und beide macOS-DMGs. Die Mac-Anleitung erklärt die Auswahl zwischen dem Universal-Client und dem Paket mit lokalem Commander.
+Die Downloadkarten für Version 1.8.10 verweisen direkt auf den Windows-Installer, das Linux-Archiv und beide macOS-DMGs. Die Mac-Anleitung erklärt die Auswahl zwischen dem Universal-Client und dem Paket mit lokalem Commander.
 
 `bootstrap/install_linux.sh` wird als `/install_linux.sh` veröffentlicht. Es liest
 öffentliche stabile Releases, wählt das neueste Linux-Paket nach Versionsnummer,

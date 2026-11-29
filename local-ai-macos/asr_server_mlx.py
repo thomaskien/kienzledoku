@@ -8,6 +8,8 @@ import argparse
 import io
 import json
 import os
+from pathlib import Path
+import sys
 import time
 import wave
 from email import policy
@@ -33,7 +35,11 @@ def json_default(value):
     raise TypeError("Nicht JSON-serialisierbar: %s" % type(value).__name__)
 
 
-def parse_multipart(content_type: str, body: bytes) -> tuple[bytes, str]:
+class InvalidVadOption(ValueError):
+    pass
+
+
+def parse_multipart(content_type: str, body: bytes) -> tuple[bytes, str, bool | None]:
     if not content_type.lower().startswith("multipart/form-data"):
         raise ValueError("Content-Type muss multipart/form-data sein")
     raw = (
@@ -45,6 +51,7 @@ def parse_multipart(content_type: str, body: bytes) -> tuple[bytes, str]:
     message = BytesParser(policy=policy.default).parsebytes(raw)
     audio = None
     language = "de"
+    vad = None
     for part in message.iter_parts():
         name = part.get_param("name", header="content-disposition")
         payload = part.get_payload(decode=True) or b""
@@ -52,11 +59,19 @@ def parse_multipart(content_type: str, body: bytes) -> tuple[bytes, str]:
             audio = payload
         elif name == "language":
             language = payload.decode("utf-8", errors="strict").strip() or "de"
+        elif name == "kienzlefon_vad":
+            value = payload.lower()
+            if value in (b"true", b"1", b"on", b"yes", b"t", b"y"):
+                vad = True
+            elif value in (b"false", b"0", b"off", b"no", b"f", b"n", b""):
+                vad = False
+            else:
+                raise InvalidVadOption("kienzlefon_vad erwartet einen booleschen Wert.")
     if not audio:
         raise ValueError("Multipart-Feld 'file' fehlt oder ist leer")
     if len(language) > 16:
         raise ValueError("Sprachkennung ist zu lang")
-    return audio, language
+    return audio, language, vad
 
 
 def validate_pcm16_mono_16k(wav_bytes: bytes) -> tuple[bytes, float]:
@@ -84,7 +99,7 @@ def pcm16_mono_16k(wav_bytes: bytes):
     return audio, duration
 
 
-def normalize_result(result: dict, processing_seconds: float, duration: float) -> dict:
+def normalize_result(result: dict, processing_seconds: float, duration: float, *, nested_words=False) -> dict:
     segments = []
     words = []
     for source_segment in result.get("segments") or []:
@@ -94,6 +109,8 @@ def normalize_result(result: dict, processing_seconds: float, duration: float) -
             "text": str(source_segment.get("text") or "").strip(),
         }
         segments.append(segment)
+        if nested_words:
+            segment["words"] = []
         for source_word in source_segment.get("words") or []:
             word = {
                 "start": float(source_word.get("start", 0.0)),
@@ -104,6 +121,8 @@ def normalize_result(result: dict, processing_seconds: float, duration: float) -
             if isinstance(probability, (int, float)):
                 word["probability"] = float(probability)
             words.append(word)
+            if nested_words:
+                segment["words"].append(word)
     return {
         "text": str(result.get("text") or "").strip(),
         "language": str(result.get("language") or "de"),
@@ -124,6 +143,57 @@ def whisper_architecture(model):
         return None
     shape = tuple(getattr(dims, key, None) for key in ('n_mels','n_audio_layer','n_text_layer','n_text_state'))
     return {(128,32,32,1280):'large-v3',(128,32,4,1280):'large-v3-turbo'}.get(shape)
+
+
+def speech_chunks(audio):
+    # Both Mac installers place the shared Silero module and its assets here.
+    root = str(Path(__file__).resolve().parents[1])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from kienzledoku_vad_model import get_speech_timestamps
+    return get_speech_timestamps(audio)
+
+
+def decode(audio, language):
+    return RUNTIME["mlx_whisper"].transcribe(
+        audio, path_or_hf_repo=MODEL_DIR, language=language, word_timestamps=True,
+        condition_on_previous_text=False, verbose=None, fp16=True,
+    )
+
+
+def decode_speech(audio, language, chunks):
+    # MLX may collapse repeated utterances if disjoint regions are concatenated.
+    # Decode each Silero region once, then place its words on the original clock.
+    texts, segments = [], []
+    for chunk in chunks:
+        start, end = chunk["start"], chunk["end"]
+        decoded = decode(audio[start:end], language)
+        text = (decoded.get("text") or "").strip()
+        if text:
+            texts.append(text)
+        for segment in decoded.get("segments") or []:
+            for item in [segment, *(segment.get("words") or [])]:
+                for key in ("start", "end"):
+                    relative = max(0.0, min(float(item[key]), (end - start) / 16000))
+                    item[key] = round(start / 16000 + relative, 6)
+            segments.append(segment)
+    return {"text": " ".join(texts), "segments": segments, "language": language}
+
+
+def transcribe_block(audio, duration, language, vad=None):
+    started = time.monotonic()
+    if vad:
+        chunks = speech_chunks(audio)
+        result = decode_speech(audio, language, chunks)
+    else:
+        result = decode(audio, language)
+    reply = normalize_result(result, time.monotonic() - started, duration, nested_words=vad is not None)
+    if vad is not None:
+        reply["decoder"] = {"name": reply["decoder"], "vad_filter": vad,
+                            "word_timestamps": True, "condition_on_previous_text": False}
+    if vad:
+        reply["vad_no_speech"] = not chunks
+    return reply
 
 
 def load_runtime() -> None:
@@ -215,26 +285,17 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         try:
-            wav_bytes, language = parse_multipart(
+            wav_bytes, language, vad = parse_multipart(
                 self.headers.get("Content-Type", ""), self.rfile.read(length)
             )
             audio, duration = pcm16_mono_16k(wav_bytes)
-            started = time.monotonic()
             # MLX streams are thread-local. load_runtime() and inference must
             # therefore stay on the same server thread. Kienzledoku already
             # queues Final-ASR blocks serially, so a single HTTPServer is the
             # correct execution model for one resident Whisper instance.
-            result = RUNTIME["mlx_whisper"].transcribe(
-                audio,
-                path_or_hf_repo=MODEL_DIR,
-                language=language,
-                word_timestamps=True,
-                condition_on_previous_text=False,
-                verbose=None,
-                fp16=True,
-            )
-            elapsed = time.monotonic() - started
-            self.send_json(200, normalize_result(result, elapsed, duration))
+            self.send_json(200, transcribe_block(audio, duration, language, vad))
+        except InvalidVadOption as exc:
+            self.send_json(422, {"error": "invalid_request", "detail": str(exc)})
         except ValueError as exc:
             self.send_json(400, {"error": "invalid_request", "detail": str(exc)})
         except Exception:
@@ -259,16 +320,16 @@ def self_test() -> None:
         + b'Content-Disposition: form-data; name="language"\r\n\r\nde\r\n'
         + ("--%s--\r\n" % boundary).encode()
     )
-    audio_bytes, language = parse_multipart(
+    audio_bytes, language, vad = parse_multipart(
         "multipart/form-data; boundary=%s" % boundary, body
     )
-    assert language == "de"
+    assert language == "de" and vad is None
     _, duration = validate_pcm16_mono_16k(audio_bytes)
     assert abs(duration - 0.1) < 1e-9
     normalized = normalize_result(
         {"text": "Test", "language": "de", "segments": []}, 0.05, duration
     )
-    assert normalized["decoder"] == "mlx-whisper-large-v3"
+    assert normalized["decoder"] in ("mlx-whisper-large-v3", "mlx-whisper-turbo-8bit")
     json.dumps(normalized)
     print("ASR-Selbsttest erfolgreich.")
 

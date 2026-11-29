@@ -2,15 +2,15 @@
 
 [Zur Übersicht](../README.md) · [T2med einrichten](../README.md#t2med-einrichten-und-verwenden)
 
-KienzleDoku 1.8.3 umfasst den **Client** für die Aufnahme am Arbeitsplatz und den **Commander** für die KI-Verarbeitung. Mehrere Arbeitsplätze können denselben Commander im Praxisnetz verwenden. Für die Übergabe an eine echte Akte richten Sie T2med ein. Für ein Probediktat genügt **Testpatient öffnen** in den Record-Einstellungen.
+KienzleDoku 1.8.10 umfasst den **Client** für die Aufnahme am Arbeitsplatz und den **Commander** für die KI-Verarbeitung. Mehrere Arbeitsplätze können denselben Commander im Praxisnetz verwenden. Für die Übergabe an eine echte Akte richten Sie T2med ein. Für ein Probediktat genügt **Testpatient öffnen** in den Record-Einstellungen.
 
-[Installationspakete für alle Plattformen](https://github.com/thomaskien/kienzledoku/releases/tag/v1.8.3) · [SHA-256-Prüfsummen](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.3/SHA256SUMS)
+[Installationspakete für alle Plattformen](https://github.com/thomaskien/kienzledoku/releases/tag/v1.8.10) · [SHA-256-Prüfsummen](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.10/SHA256SUMS)
 
 ## Hugging-Face-Token einrichten
 
 Der KI-Server benötigt für den Download geschützter Modelle einen Hugging-Face-Zugang,
 insbesondere für die **Sprechertrennung mit pyannote Community-1**. Ein reiner Client
-an einem bereits eingerichteten Server benötigt dafür keinen eigenen Token.
+an einem bereits eingerichteten Server benötigt dafür keinen eigenen Token. Unter Windows können Sie vollständige lokale Modelle oder ein vollständiges Modellarchiv für die Sprechertrennung auch ohne Token verwenden.
 
 1. Bei [Hugging Face](https://huggingface.co/join) ein Konto erstellen oder anmelden.
 2. Die [Modellseite von pyannote Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) öffnen, die angezeigten Bedingungen lesen und akzeptieren. Die abgefragten Angaben ausfüllen und die Zugriffsfreigabe abwarten. **Token und Modellfreigabe müssen zum selben Konto gehören.**
@@ -51,8 +51,8 @@ freier Speicherplatz richten sich nach den gewählten Modellen.
 
 | Was soll dieser Mac tun? | Paket und Voraussetzungen |
 | --- | --- |
-| Gespräche aufnehmen und einen vorhandenen Commander verwenden | [Universal-Client](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.3/KienzleDoku-1.8.3-macOS-Universal-nur-Client.dmg) für Intel und Apple Silicon. Sie benötigen ein Mikrofon und die Adresse Ihres Commanders. |
-| Die KI-Modelle lokal ausführen | [Client und Commander](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.3/KienzleDoku-1.8.3-macOS-Apple-Silicon-mit-Serverkomponente.dmg) für Apple Silicon, macOS 14 oder neuer und mindestens 16 GB gemeinsamen Arbeitsspeicher. Größere Modelle benötigen mehr Speicher. Die Client-App ist ebenfalls enthalten. |
+| Gespräche aufnehmen und einen vorhandenen Commander verwenden | [Universal-Client](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.10/KienzleDoku-1.8.10-macOS-Universal-nur-Client.dmg) für Intel und Apple Silicon. Sie benötigen ein Mikrofon und die Adresse Ihres Commanders. |
+| Die KI-Modelle lokal ausführen | [Client und Commander](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.10/KienzleDoku-1.8.10-macOS-Apple-Silicon-mit-Serverkomponente.dmg) für Apple Silicon, macOS 14 oder neuer und mindestens 16 GB gemeinsamen Arbeitsspeicher. Größere Modelle benötigen mehr Speicher. Die Client-App ist ebenfalls enthalten. |
 
 ### Python 3.12 installieren
 
@@ -87,7 +87,7 @@ Zum Entfernen des Clients wählen Sie in seinen Einstellungen **Client deinstall
 
 ## Linux
 
-**Linux-Installer 1.8.4:** Sie wählen die GPU für Whisper, pyannote und das LLM getrennt.
+**Linux-Installer:** Sie wählen die GPU für Whisper, pyannote und das LLM getrennt.
 Large v3 und Large v3 Turbo stehen beide mit INT8/FP32 zur Wahl. Der Installer
 zeigt auch Modelle, deren gemessene Prozessspitze den physischen VRAM der gewählten
 Karte übersteigt. Für Kombinationen verwenden Sie den [VRAM-Rechner](https://kienzledoku.de/benchmarks.html#vram).
@@ -187,7 +187,7 @@ bleibt sie lokal. Der Zielrechner kann die Rolle „Nur Sprechertrennung“ oder
 „Dokumentation und Sprechertrennung“ übernehmen. ASR-Audio wird unverändert mit
 seinen Pausen weitergereicht; die lokale Diarisierung wird dafür nicht geladen.
 
-Im gemeinsamen Installer 1.8.3 stehen für 4 GB VRAM **Gemma 4 E2B QAT Q4_0** (8.192 Kontexttoken) und das bereits
+Im gemeinsamen Installer 1.8.10 stehen für 4 GB VRAM **Gemma 4 E2B QAT Q4_0** (8.192 Kontexttoken) und das bereits
 vorhandene **Qwen3.5 4B Q4** (32.768 Kontexttoken) zur Wahl. Dazu **Whisper Large v3
 Turbo · 8 Bit**, **verschärft seriell** und **serielle Sprechertrennung** wählen.
 Andere GPU-Nutzer benötigen ebenfalls Speicher; die gesamte Kartenkapazität ist
@@ -213,10 +213,10 @@ Modelle und Einstellungen werden übernommen.
 
 ### RAM-Planung auf Apple Silicon
 
-Der Commander-Installer 1.8.5 zeigt die RAM-Einschätzung im Schritt „Modelle auswählen“. Das Modell mit dem höchsten Bedarf unter den aktiven Qualitätsstufen bestimmt die Empfehlung. Weitere heruntergeladene LLMs belegen erst beim Laden Arbeitsspeicher. Dienste auf einem anderen Commander werden dort eingeplant.
+Der Commander-Installer zeigt die RAM-Einschätzung im Schritt „Modelle auswählen“. Das Modell mit dem höchsten Bedarf unter den aktiven Qualitätsstufen bestimmt die Empfehlung. Weitere heruntergeladene LLMs belegen erst beim Laden Arbeitsspeicher. Dienste auf einem anderen Commander werden dort eingeplant.
 
 Die LLM-Werte sind RSS-Spitzen aus GP60-Läufen auf einem Mac mini M4 mit 32 GiB, einem Slot und 32.768 eingestellten Kontextplätzen. Beim E2B verwendet der Installer 8.192 Plätze. Für Whisper Large v3 wurden 3,53 GiB RSS gemessen, für Turbo 8-Bit 1,14 GiB RSS und 2,49 GiB physischer Speicherbedarf. Bei Turbo fließen 2,49 GiB in die Planung ein. pyannote erreichte 5,2 GiB physischen Speicherbedarf in einem Kurztest. Dafür sind 6 GiB veranschlagt.
 
 Je Betriebsart zählt die Phase mit dem höchsten Bedarf. Der Richtwert ist die Summe ihrer gleichzeitig geladenen Komponenten plus 8 GiB für macOS, weitere Anwendungen und freie Reserve, mindestens jedoch der katalogisierte Gesamt-RAM des jeweiligen LLM. Die 8 GiB sind eine Planungsannahme. Für große Akten, lange Mehrsprechergespräche und Macs mit hoher Hintergrundlast kann der tatsächliche Bedarf höher liegen. Messhinweise bei einzelnen Profilen ergänzen den rechnerischen Vergleich.
 
-Für Gemma 4 E4B QAT Q4_0 setzt der Installer 16 GiB als geschätzte Untergrenze an, für Gemma 4 26B-A4B und 31B QAT Q4_0 jeweils 32 GiB. Gemessen wurden alle drei auf dem M4 mit 32 GiB. 26B und 31B lieferten jeweils sechs formal gültige Antworten in zwölf GP60-Läufen. Alle sechs langen Antworten scheiterten an der JSON-Prüfung. Beim 31B meldete macOS bereits ohne Whisper und pyannote kritischen Speicherdruck.
+Für Gemma 4 E4B QAT Q4_0 setzt der Installer 16 GiB als geschätzte Untergrenze an, für Gemma 4 26B-A4B QAT Q4_0 sind es 32 GiB. Beim 26B-Modell waren sechs von zwölf Antworten im GP60-Test formal gültig. Alle sechs langen Antworten scheiterten an der JSON-Prüfung. Das früher vermessene 31B-Modell entfällt seit 1.8.7.

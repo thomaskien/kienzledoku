@@ -11,6 +11,8 @@ Mac- und Linux-Installation gelesen, ohne Modelle zu laden oder Dienste zu
 Modelle, Python-Distribution, llama.cpp und Betriebssystempakete haben eigene
 Quellen und Prüfungen; diese Dateien sind kein vollständiger Betriebssystem-SBOM.
 
+Mac-ASR 1.8.8 ergänzt für den Silero-Sprachfilter ONNX Runtime 1.31.1 sowie FlatBuffers und Protobuf.
+
 Die `inputs-*.in` enthalten auch die transitiven Versionsvorgaben. PyTorch und
 torchaudio unter Linux verweisen auf feste offizielle CUDA-Wheels. Die übrigen
 Pakete kommen von PyPI. Die Lock-Dateien enthalten erlaubte Artefakt-Hashes;

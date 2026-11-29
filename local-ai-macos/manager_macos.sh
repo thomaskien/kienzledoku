@@ -60,6 +60,7 @@ QWEN_SHA256="073a9275e65d9c8cd2819cf5f77b99fbaa6e87ba591da6bbaa86ec073a64bfef"
 
 MLX_VERSION="0.32.0"
 MLX_WHISPER_VERSION="0.4.3"
+ONNXRUNTIME_VERSION="1.31.1"
 WHISPER_REPOSITORY="mlx-community/whisper-large-v3-mlx"
 WHISPER_REVISION="49e6aa286ad60c14352c404340ded53710378a11"
 WHISPER_WEIGHTS="weights.npz"
@@ -327,7 +328,12 @@ copy_runtime_sources() {
     [[ -f "$diar_source" ]] || diar_source="$SCRIPT_INSTALL_DIR/diarization_server_mps.py"
     if component_selected asr; then
         [[ -f "$asr_source" ]] || die "ASR-Server-Quelldatei fehlt neben dem Installer."
-        install -m 700 "$asr_source" "$SCRIPT_INSTALL_DIR/asr_server_mlx.py"
+        if [[ "$SCRIPT_PATH" != "$MANAGER_INSTALL_PATH" ]]; then
+            install -m 700 "$asr_source" "$SCRIPT_INSTALL_DIR/asr_server_mlx.py"
+            install -m 600 "$SCRIPT_DIR/../kienzledoku_vad.py" "$SCRIPT_DIR/../kienzledoku_vad_model.py" "$INSTALL_ROOT/"
+            mkdir -p "$INSTALL_ROOT/assets"
+            install -m 600 "$SCRIPT_DIR/../assets/silero_vad_v6.onnx" "$SCRIPT_DIR/../assets/silero-vad-LICENSE.txt" "$INSTALL_ROOT/assets/"
+        fi
     fi
     if component_selected diarization; then
         [[ -f "$diar_source" ]] || die "Diarisierungs-Server-Quelldatei fehlt neben dem Installer."
@@ -512,7 +518,8 @@ install_asr() {
     local venv="$PYTHON_DIR/asr-venv" model="$MODEL_DIR/whisper-large-v3-mlx"
     "$PYTHON_BIN" -m venv "$venv"
     "$venv/bin/python" -m pip install --upgrade pip setuptools wheel
-    "$venv/bin/python" -m pip install "mlx==$MLX_VERSION" "mlx-whisper==$MLX_WHISPER_VERSION"
+    "$venv/bin/python" -m pip install "mlx==$MLX_VERSION" "mlx-whisper==$MLX_WHISPER_VERSION" "onnxruntime==$ONNXRUNTIME_VERSION"
+    "$venv/bin/python" "$INSTALL_ROOT/kienzledoku_vad.py"
     "$venv/bin/python" - <<PY
 import importlib.metadata
 assert importlib.metadata.version("mlx") == "$MLX_VERSION"

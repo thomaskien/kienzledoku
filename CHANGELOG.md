@@ -1,22 +1,24 @@
 # Änderungsprotokoll
 
-## 1.8.10 — Windows
+## 1.8.10 — macOS, Linux und Windows, 29.11.2026
 
-- Bei gewählter lokaler Sprechertrennung erklärt der Assistent am Tokenfeld und in der Zusammenfassung, wann ein Hugging-Face-Lesetoken benötigt wird. Vollständige lokale Modelle und Modellarchive lassen sich auch ohne Token verwenden.
-- Eine leere Token-Datei wird beim Serverstart des Installers korrekt gelesen. Bei einem frühen Abbruch zeigt der Assistent den Exitcode und die Fehlermeldung des Serverprozesses.
+- **macOS** – „KienzleBench starten“ öffnet KienzleBench 1.3 direkt aus den Record-Einstellungen im Standardbrowser. Beide DMGs enthalten die Universal-App mit integriertem Benchmark für Intel und Apple Silicon.
+- **Linux** – Nach einer Client-, Server- oder kombinierten Installation startet der Befehl `kienzlebench` den Benchmark. Im Record-Client ist er auch über die Einstellungen erreichbar. Die Serverprüfung wartet bei einem Whisper-Modellwechsel auf einen stabilen Zustand und prüft Large v3 und Turbo nach der Rückkehr aus dem Standby.
+- **Windows** – Der Assistent zeigt am Tokenfeld und in der Zusammenfassung, wann die lokale Sprechertrennung einen Hugging-Face-Lesetoken braucht. Vollständige lokale Modelle oder Modellarchive lassen sich ohne Token verwenden. Der Installer verarbeitet leere Token-Dateien korrekt und zeigt bei einem frühen Serverabbruch den Exitcode und die Fehlermeldung.
 
 ## 1.8.9 — Windows
 
 - Die Abschlussprüfung unterstützt den aktuellen Status von Whisper Large v3 und Turbo. Sie erkennt die Rückkehr aus dem Standby und meldet einen unerwarteten Prozess- oder Modellwechsel mit der konkreten Ursache.
 
-## 1.8.8 — Windows
+## 1.8.8 — macOS, Linux und Windows
 
-- KienzleFon kann die Sprachaktivitätserkennung von Whisper pro Audioblock einschalten. Bei reiner Stille meldet der Server ausdrücklich, dass keine Sprache erkannt wurde, und liefert ein leeres Transkript. Die Option ist bei Neuinstallation und Aktualisierung für Whisper Large v3 und Turbo verfügbar.
+- KienzleFon kann die Sprachaktivitätserkennung für einzelne Whisper-Aufrufe einschalten. Bei reiner Stille meldet der Commander `vad_no_speech` und liefert ein leeres Transkript. Die Zeitangaben beziehen sich auf die ursprüngliche Aufnahme.
+- Unter Linux und Windows/WSL ist diese Option für Whisper Large v3 und Turbo bei Neuinstallationen und Updates verfügbar.
 
-## 1.8.7 — Windows
+## 1.8.7 — macOS, Linux und Windows
 
-- Der Windows-Assistent bietet dieselben neun Dokumentationsmodelle wie Linux an. Gemma 4 E4B QAT Q4_0 ist in der Qualitätsstufe Basis auswählbar.
-- KienzleBench 1.3 wird bei Client-, Server- und kombinierter Installation mit einem eigenen Startmenüeintrag eingerichtet.
+- Die Installer für macOS und Windows bieten dieselben neun Dokumentationsmodelle wie Linux. Auf dem Mac bleibt Gemma 4 26B-A4B auswählbar. Gemma 4 31B entfällt auch beim Laden einer gespeicherten Auswahl. Unter Windows ist Gemma 4 E4B QAT Q4_0 in der Qualitätsstufe Basis auswählbar.
+- Unter Windows richtet der Installer KienzleBench 1.3 bei Client-, Server- und kombinierter Installation im Startmenü ein. Der Ubuntu-Installer erhielt eine eigene Versionsangabe.
 
 ## 1.8.6 — 27.11.2026
 

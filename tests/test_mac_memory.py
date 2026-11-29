@@ -1,3 +1,4 @@
+import json
 import tempfile
 import tomllib
 import unittest
@@ -17,16 +18,35 @@ class MacMemoryTests(unittest.TestCase):
     def result(self, ram=32, **changes):
         return mac_memory.recommendation(dict(self.cfg, **changes), ram, core.CATALOG)
 
-    def test_all_selectable_models_have_observations(self):
-        expected = {'qwen4-q4','9b-q4','9b-q6','27b-q4','gemma-e2b-qat-q4',
-                    'gemma4-e4b-qat-q4','gemma12-qat-q4','gemma12-q8','gemma26-qat-q4','gemma31-qat-q4'}
-        self.assertEqual(set(self.models), expected)
-        self.assertEqual(set(mac_memory.LLM_RSS), expected)
+    def test_selectable_models_match_linux_files_and_have_observations(self):
+        linux_models = json.loads((core.ROOT / 'server-windows/models.json').read_text())
+        self.assertEqual(self.models.keys(), linux_models.keys())
+        self.assertEqual(self.models.keys(), mac_memory.LLM_RSS.keys())
+        for mid, model in self.models.items():
+            with self.subTest(mid=mid):
+                self.assertIn(model['sha256'], [f['sha256'] for f in linux_models[mid]['files']])
         self.assertEqual(self.models['gemma-e2b-qat-q4']['context'], 8192)
 
+    def test_upgrade_drops_retired_selection_and_preserves_other_grades(self):
+        retired = 'gemma31-qat-q4'
+        with tempfile.TemporaryDirectory() as tmp, patch.object(core, 'huggingface_token', return_value=''):
+            support = Path(tmp)
+            saved = support / 'installer.json'
+            saved.write_text(json.dumps(dict(selected_models=['gemma26-qat-q4', retired],
+                                             quality_models={'gruendlich':'gemma26-qat-q4', 'sehr_gruendlich':retired})))
+            cfg = core.defaults(self.hw, support)
+            self.assertEqual(cfg['selected_models'], ['gemma26-qat-q4'])
+            self.assertEqual(cfg['quality_models'], {'gruendlich':'gemma26-qat-q4'})
+            self.assertEqual(core.plan(cfg, self.hw)['download_bytes'], self.models['gemma26-qat-q4']['bytes'])
+            saved.write_text(json.dumps(dict(selected_models=[retired], quality_models={'sehr_gruendlich':retired})))
+            cfg = core.defaults(self.hw, support)
+            self.assertEqual(cfg['selected_models'], [])
+            self.assertEqual(cfg['quality_models'], {})
+            with self.assertRaisesRegex(ValueError, 'Mindestens ein Modell'):
+                core.validate(cfg, self.hw)
+
     def test_measured_gemma_profiles_are_optional_and_reach_the_commander(self):
-        choices = {'basis':'gemma4-e4b-qat-q4', 'gruendlich':'gemma26-qat-q4',
-                   'sehr_gruendlich':'gemma31-qat-q4'}
+        choices = {'basis':'gemma4-e4b-qat-q4', 'gruendlich':'gemma26-qat-q4'}
         self.assertTrue(set(choices.values()).isdisjoint(self.cfg['selected_models']))
         self.cfg.update(quality_models=choices, selected_models=list(choices.values()))
         from kienzledoku_commander.config import load_settings
@@ -43,12 +63,10 @@ class MacMemoryTests(unittest.TestCase):
                     self.assertEqual((spec.model_id,spec.context,spec.kv,spec.slots),(mid,32768,'q8_0',1))
                     self.assertEqual(Path(spec.path),root/'models'/mid/self.models[mid]['filename'])
                     self.assertIn(mid,policy.benchmark_models)
-        for mid in ('gemma26-qat-q4','gemma31-qat-q4'):
-            self.assertIn('JSON-Format',self.models[mid]['test_note'])
-            grade=self.models[mid]['quality']
-            single={'quality_models':{grade:mid},'selected_models':[mid]}
-            self.assertIn('Serieller Betrieb',self.result(**single)['heading'])
-        self.assertIn('kritischen Speicherdruck',self.result(server_role='llm',**single)['heading'])
+        mid = 'gemma26-qat-q4'
+        self.assertIn('JSON-Format', self.models[mid]['test_note'])
+        result = self.result(quality_models={'gruendlich':mid}, selected_models=[mid])
+        self.assertIn('Serieller Betrieb', result['heading'])
 
     def test_parallel_changes_with_whisper_and_diarization(self):
         self.cfg.update(quality_models={'basis':'qwen4-q4'}, selected_models=['qwen4-q4'],

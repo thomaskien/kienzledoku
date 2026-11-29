@@ -39,8 +39,12 @@ def run_settings(no_browser=False, window_opener=None, setup=False):
     state = {'config': initial, 'message': message, 'last': time.monotonic(), 'devices': []}
     fields_to_show = [field for field in FIELDS if not setup or field[0] in ('connection', 'commander')]
     result = False
-    can_uninstall = not setup and os.environ.get('KIENZLEDOKU_UNIFIED_CLIENT') == '1'
-    can_benchmark = not setup and sys.platform == 'linux'
+    unified_settings = not setup and os.environ.get('KIENZLEDOKU_UNIFIED_CLIENT') == '1'
+    bench = None
+    if unified_settings:
+        from kienzledoku_bench import BenchLauncher
+        bench = BenchLauncher()
+    can_benchmark = not setup and not unified_settings and sys.platform == 'linux'
     bench_lock = threading.Lock()
     bench_process = None
     csrf = secrets.token_urlsafe(32)
@@ -79,8 +83,9 @@ def run_settings(no_browser=False, window_opener=None, setup=False):
                        '<button name="action" value="devices">Mikrofone anzeigen</button>'
                        '<button name="action" value="audio_test">Mikrofon 3 Sekunden testen</button>'
                        '<button name="action" value="close">Schließen</button>')
-            if can_uninstall:
-                buttons += '<p><button name="action" value="uninstall">Client deinstallieren …</button></p>'
+            if unified_settings:
+                buttons += ('<p><button name="action" value="bench" formnovalidate>KienzleBench starten</button>'
+                            '<button name="action" value="uninstall">Client deinstallieren …</button></p>')
             if can_benchmark:
                 buttons += '<button type="button" id="bench">KienzleBench starten</button> <span id="bench-status" role="status"></span>'
             key_field = '<label>Commander-Zugang (leer = unverändert)<input type="password" name="commander_token" autocomplete="new-password"></label>'
@@ -163,7 +168,18 @@ if (bench) bench.onclick = async () => {
                     self.end_headers()
                     self.wfile.write(data)
                     return
-                if action == 'uninstall' and can_uninstall:
+                if action == 'bench' and bench is not None:
+                    try:
+                        bench.open()
+                    except (OSError, RuntimeError) as exc:
+                        state['message'] = 'KienzleBench konnte nicht geöffnet werden: ' + str(exc)
+                        self.page()
+                        return
+                    # A 204 keeps unsaved form values in the settings window.
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                if action == 'uninstall' and unified_settings:
                     result = 'uninstall'
                     state['message'] = 'Bitte bestätigen Sie die Auswahl im Mac-Dialog.'
                     self.page()

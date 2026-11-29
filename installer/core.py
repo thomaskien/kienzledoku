@@ -29,7 +29,7 @@ from kienzledoku_config import DEFAULT_COMMANDER_URL
 
 from installer import mac_memory
 
-VERSION = '1.8.6'
+VERSION = '1.8.10'
 SEPARATE_CLIENT = (ROOT.parent / 'commander-installer').is_file()
 from installer.options import SERVER_ROLES, ASR_MODELS, roles, local_role
 GRADES = ('basis', 'gruendlich', 'sehr_gruendlich')
@@ -106,6 +106,14 @@ def defaults(hw=None, support=None):
         try:
             previous = json.loads(saved.read_text())
             cfg.update({k:v for k,v in previous.items() if k in cfg and k not in SECRET_FIELDS})
+            # Keep the user's remaining choices when a model leaves the catalog.
+            catalog_ids = {model['id'] for model in CATALOG}
+            if isinstance(cfg['selected_models'], list):
+                cfg['selected_models'] = [mid for mid in cfg['selected_models']
+                                          if isinstance(mid, str) and mid in catalog_ids]
+            if isinstance(cfg['quality_models'], dict):
+                cfg['quality_models'] = {grade: mid for grade, mid in cfg['quality_models'].items()
+                                         if isinstance(mid, str) and mid in catalog_ids}
             if 'diarization_mode' not in previous:
                 cfg['diarization_mode']='resident' if cfg['memory_mode']=='parallel' else 'serial'
         except (OSError, ValueError):
@@ -509,6 +517,7 @@ class Installer:
                 self.run([python,'-m','venv',version/'asr-venv'])
                 from installer.locked_dependencies import install_locked
                 install_locked(version/'asr-venv/bin/python', ROOT/'installer/dependency-locks/macos-asr-py312.txt', version/'asr-dependencies.json', self.run)
+                self.run([version/'asr-venv/bin/python', version/'kienzledoku_vad.py'])
                 if cfg['asr_model']=='turbo-int8':
                     info=json.loads((ROOT/'installer/asr-turbo-mlx.json').read_text())
                     for entry in info:
