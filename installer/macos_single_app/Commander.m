@@ -3,7 +3,7 @@
 #import "KienzledokuMenus.h"
 #import "KienzledokuInstallerDebug.h"
 
-static NSString *const KienzledokuInstallerVersion = @"1.8.8";
+static NSString *const KienzledokuInstallerVersion = @"1.8.11";
 
 @interface KienzledokuInstallerDelegate : NSObject
     <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler>

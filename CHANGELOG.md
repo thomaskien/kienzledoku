@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## 1.8.11 — macOS, 29.11.2026
+
+- „KienzleBench starten“ öffnet KienzleBench 1.3 direkt aus den Client-Einstellungen im Standardbrowser. Beide DMGs enthalten die Universal-App mit integriertem Benchmark für Intel und Apple Silicon.
+
 ## 1.8.8 — macOS, 27.11.2026
 
 - KienzleFon kann auf dem Mac wie unter Linux für jeden Whisper-Aufruf die Sprachaktivitätserkennung einschalten. Bei reiner Stille liefert der Commander einen leeren Text und bestätigt `vad_no_speech`. Wortzeiten beziehen sich auf die ursprüngliche Aufnahme.

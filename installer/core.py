@@ -29,7 +29,7 @@ from kienzledoku_config import DEFAULT_COMMANDER_URL
 
 from installer import mac_memory
 
-VERSION = '1.8.8'
+VERSION = '1.8.11'
 SEPARATE_CLIENT = (ROOT.parent / 'commander-installer').is_file()
 from installer.options import SERVER_ROLES, ASR_MODELS, roles, local_role
 GRADES = ('basis', 'gruendlich', 'sehr_gruendlich')

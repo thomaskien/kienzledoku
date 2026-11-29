@@ -37,7 +37,11 @@ def run_settings(no_browser=False, window_opener=None, setup=False):
     state = {'config': initial, 'message': message, 'last': time.monotonic(), 'devices': []}
     fields_to_show = [field for field in FIELDS if not setup or field[0] in ('connection', 'commander')]
     result = False
-    can_uninstall = not setup and os.environ.get('KIENZLEDOKU_UNIFIED_CLIENT') == '1'
+    unified_settings = not setup and os.environ.get('KIENZLEDOKU_UNIFIED_CLIENT') == '1'
+    bench = None
+    if unified_settings:
+        from kienzledoku_bench import BenchLauncher
+        bench = BenchLauncher()
     csrf = secrets.token_urlsafe(32)
     stopped = threading.Event()
     class Handler(SecureLocalHandler, BaseHTTPRequestHandler):
@@ -74,8 +78,9 @@ def run_settings(no_browser=False, window_opener=None, setup=False):
                        '<button name="action" value="devices">Mikrofone anzeigen</button>'
                        '<button name="action" value="audio_test">Mikrofon 3 Sekunden testen</button>'
                        '<button name="action" value="close">Schließen</button>')
-            if can_uninstall:
-                buttons += '<p><button name="action" value="uninstall">Client deinstallieren …</button></p>'
+            if unified_settings:
+                buttons += ('<p><button name="action" value="bench" formnovalidate>KienzleBench starten</button>'
+                            '<button name="action" value="uninstall">Client deinstallieren …</button></p>')
             key_field = '<label>Commander-Zugang (leer = unverändert)<input type="password" name="commander_token" autocomplete="new-password"></label>'
             if not setup and not production_build():
                 key_field += '<label>Eigener API-Key für Direktbetrieb (leer = unverändert)<input type="password" name="direct_key" autocomplete="new-password"></label>'
@@ -124,7 +129,18 @@ Die Zertifikatsausnahme betrifft ausschließlich das eingetragene T2med-Ziel. Ä
                 if not secrets.compare_digest(form.get('csrf', [''])[0], csrf):
                     self.send_error(403); return
                 action = form.get('action', [''])[0]
-                if action == 'uninstall' and can_uninstall:
+                if action == 'bench' and bench is not None:
+                    try:
+                        bench.open()
+                    except (OSError, RuntimeError) as exc:
+                        state['message'] = 'KienzleBench konnte nicht geöffnet werden: ' + str(exc)
+                        self.page()
+                        return
+                    # A 204 keeps unsaved form values in the settings window.
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                if action == 'uninstall' and unified_settings:
                     result = 'uninstall'
                     state['message'] = 'Bitte bestätigen Sie die Auswahl im Mac-Dialog.'
                     self.page()

@@ -1,4 +1,4 @@
-KienzleDoku 1.8.8 für macOS
+KienzleDoku 1.8.11 für macOS
 
 Client einrichten
 Ziehen Sie KienzleDoku.app aus dem DMG in „Programme“. Alternativ können Sie
@@ -45,4 +45,7 @@ und Ihren gespeicherten Commander-Zugang. Der Commander, seine Modelle und
 Python bleiben erhalten. Den Commander können Sie im Server-Installer entfernen.
 
 KienzleBench 1.3 auf Intel und Apple Silicon
-Die mitgelieferte Datei Kienzlebench-1.3-macOS.command in einen beschreibbaren Ordner kopieren und dort starten.
+Öffnen Sie in den Einstellungen der kopierten KienzleDoku.app „KienzleBench starten“.
+KienzleBench öffnet sich im Standardbrowser. Die Berichte liegen im Benutzerordner
+unter „Library/Application Support/Kienzledoku/KienzleBench“.
+Die separate .command-Datei im DMG ist weiterhin portabel verwendbar.

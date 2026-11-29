@@ -1,4 +1,4 @@
-"""Build both Finder disk images with one byte-identical Universal 1.8.8 client.
+"""Build both Finder disk images with one byte-identical Universal 1.8.11 client.
 
 Build environment: macOS, CPython 3.12, dmgbuild 2.0.0 and Pillow.
 Input: the pinned public external-Python client DMG plus two Intel wheels.
@@ -18,6 +18,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 SOURCE = Path(__file__).resolve().parent
 ROOT = SOURCE.parents[1]
+sys.path.insert(0, str(ROOT))
+from installer.bench_bundle import include
 BASE_HASH = '88ed0b0e8ffea7dd2b6506fc720a1e7322dd8d98122930c71146a4b2a068c1a3'
 INTEL = {
     'numpy-1.26.4-cp312-cp312-macosx_10_9_x86_64.whl': 'b3ce300f3644fb06443ee2222c2201dd3a89ea6040541412b8fa189341847218',
@@ -25,8 +27,8 @@ INTEL = {
 }
 APP = 'KienzleDoku.app'
 WIZARD = 'Commander installieren.app'
-CLIENT_DMG = 'KienzleDoku-1.8.8-macOS-Universal-nur-Client.dmg'
-SERVER_DMG = 'KienzleDoku-1.8.8-macOS-Apple-Silicon-mit-Serverkomponente.dmg'
+CLIENT_DMG = 'KienzleDoku-1.8.11-macOS-Universal-nur-Client.dmg'
+SERVER_DMG = 'KienzleDoku-1.8.11-macOS-Apple-Silicon-mit-Serverkomponente.dmg'
 
 
 def run(*args):
@@ -41,7 +43,7 @@ def sha(path):
 def plist(binary, identifier, name):
     return dict(CFBundleExecutable=binary, CFBundleIdentifier=identifier,
                 CFBundleDisplayName=name, CFBundleName=name, CFBundlePackageType='APPL',
-                CFBundleShortVersionString='1.8.8', CFBundleVersion='1.8.8', CFBundleIconFile='app.icns',
+                CFBundleShortVersionString='1.8.11', CFBundleVersion='1.8.11', CFBundleIconFile='app.icns',
                 NSHighResolutionCapable=True, LSMinimumSystemVersion='11.0',
                 NSDesktopFolderUsageDescription='KienzleDoku schreibt das technische Einrichtungsprotokoll auf Ihren Schreibtisch.',
                 NSLocalNetworkUsageDescription='KienzleDoku verbindet sich mit dem Commander und T2med im Praxisnetz.')
@@ -57,6 +59,7 @@ def assemble_client(base, directory, wheels):
     for path in [*ROOT.glob('kienzledoku*.py'), ROOT/'prompt_documentation.txt', ROOT/'LICENSE', src/'payload/release.json']:
         shutil.copy2(path, payload/path.name)
     shutil.copytree(ROOT/'assets', payload/'assets')
+    include('darwin', contents/'Helpers').rename(contents/'Helpers/KienzleBench')
     for name, target in [('kienzleconnect', contents/'Helpers'), ('libkienzledoku_product.dylib', contents/'Frameworks')]:
         shutil.copy2(src/'payload'/name, target/name)
         (payload/name).symlink_to(os.path.relpath(target/name, payload))
@@ -147,8 +150,6 @@ def finder_background(work, server):
 def build_image(work,server):
     name=SERVER_DMG if server else CLIENT_DMG
     volume='KienzleDoku · Client und Server' if server else 'KienzleDoku · Nur Client'
-    sys.path.insert(0,str(ROOT))
-    from installer.bench_bundle import include
     bench = include('darwin',work/'bench')
     files=[str(bench), str(work/APP), (str(SOURCE/'Installation.txt'),'Installationsanleitung.txt')]
     positions={bench.name:(506,355), APP:(98,246),'Programme':(332,246),'Installationsanleitung.txt':(666,246)}

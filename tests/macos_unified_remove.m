@@ -55,6 +55,12 @@ int main(void) {
         NSURL *config = ConfigDirectory();
         [fs createDirectoryAtURL:testApp withIntermediateDirectories:YES attributes:nil error:NULL];
         [fs createDirectoryAtURL:config withIntermediateDirectories:YES attributes:nil error:NULL];
+        NSURL *bench = [config URLByAppendingPathComponent:@"KienzleBench" isDirectory:YES];
+        NSURL *executable = [bench URLByAppendingPathComponent:@"KienzleBench"];
+        NSURL *report = [bench URLByAppendingPathComponent:@"benchmark.txt"];
+        [fs createDirectoryAtURL:bench withIntermediateDirectories:YES attributes:nil error:NULL];
+        [@"helper" writeToURL:executable atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        [@"report" writeToURL:report atomically:YES encoding:NSUTF8StringEncoding error:NULL];
         for (NSString *name in @[@"config.toml",@"commander.token",@"keep-server"]) {
             [@"test" writeToURL:[config URLByAppendingPathComponent:name] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
         }
@@ -70,12 +76,15 @@ int main(void) {
         NSCAssert(![client confirmClientRemoval] && [fs fileExistsAtPath:testApp.path],@"active recording");
         close(lock);
         NSCAssert([client confirmClientRemoval] && [fs fileExistsAtPath:testTrash.path],@"move to trash");
+        NSCAssert(![fs fileExistsAtPath:executable.path],@"remove cached benchmark program");
+        NSCAssert([fs fileExistsAtPath:report.path],@"keep benchmark reports");
         NSCAssert([fs fileExistsAtPath:[config URLByAppendingPathComponent:@"commander.token"].path],@"keep settings");
         [fs moveItemAtURL:testTrash toURL:testApp error:NULL];
         cleanup = YES;
         NSCAssert([client confirmClientRemoval],@"remove app and preferences");
         NSCAssert(![fs fileExistsAtPath:[config URLByAppendingPathComponent:@"commander.token"].path],@"remove token");
         NSCAssert(![fs fileExistsAtPath:[config URLByAppendingPathComponent:@"config.toml"].path],@"remove config");
+        NSCAssert([fs fileExistsAtPath:report.path],@"keep benchmark reports when removing preferences");
         NSCAssert([fs fileExistsAtPath:[config URLByAppendingPathComponent:@"keep-server"].path],@"preserve server files");
         puts("Uninstall selection, cancellation, recording lock, both confirmation paths OK");
     }

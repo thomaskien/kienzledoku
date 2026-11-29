@@ -75,7 +75,7 @@ static BOOL AcceptsURL(NSURL *url) {
     if (self.logAttempted) return;
     self.logAttempted = YES;
     NSURL *desktop = [NSFileManager.defaultManager URLsForDirectory:NSDesktopDirectory inDomains:NSUserDomainMask].firstObject;
-    NSString *name = [NSString stringWithFormat:@"KienzleDoku-1.8.8-Einrichtung-%@.log", NSUUID.UUID.UUIDString];
+    NSString *name = [NSString stringWithFormat:@"KienzleDoku-1.8.11-Einrichtung-%@.log", NSUUID.UUID.UUIDString];
     NSURL *url = [desktop URLByAppendingPathComponent:name];
     if (!url) return;
     int fd = open(url.fileSystemRepresentation, O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC, 0600);
@@ -350,6 +350,15 @@ static BOOL AcceptsURL(NSURL *url) {
     }
     NSError *error = nil;
     BOOL removed = [files trashItemAtURL:app resultingItemURL:NULL error:&error];
+    if (removed) {
+        int benchfd = openat(dirfd, "KienzleBench", O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+        if (benchfd >= 0) {
+            unlinkat(benchfd, "KienzleBench", 0);
+            close(benchfd);
+            // Only an empty directory can be removed. Preserve reports and settings.
+            unlinkat(dirfd, "KienzleBench", AT_REMOVEDIR);
+        }
+    }
     BOOL settingsOK = YES;
     if (removed && settings.state == NSControlStateValueOn) {
         for (NSString *name in @[@"config.toml", @"commander.token"]) {
