@@ -10,7 +10,7 @@ import subprocess
 import sys
 import urllib.parse
 
-RECORD_VERSION = '1.8.11'
+RECORD_VERSION = '1.8.10'
 DEFAULT_COMMANDER_URL = 'http://10.0.83.140:8185'
 
 def config_dir():

@@ -1,6 +1,6 @@
 # Änderungsprotokoll
 
-## 1.8.11 — macOS, 29.11.2026
+## 1.8.10 — macOS, 29.11.2026
 
 - „KienzleBench starten“ öffnet KienzleBench 1.3 direkt aus den Client-Einstellungen im Standardbrowser. Beide DMGs enthalten die Universal-App mit integriertem Benchmark für Intel und Apple Silicon.
 
