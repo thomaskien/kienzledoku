@@ -1,4 +1,12 @@
-# kienzledoku 1.8.10 für Ubuntu 24.04/26.04 x86_64
+# kienzledoku 1.9 für Ubuntu 24.04/26.04 x86_64
+
+## Neu in 1.9
+
+Beim Aufruf aus T2med fordert Record den Vordergrund an und gibt der Dokumentation den Tastaturfokus. Unter Wayland verwendet Record das Aktivierungstoken des aufrufenden Desktops.
+
+Vor der Übernahme in T2med die Dokumentation prüfen, bei Bedarf korrigieren und das Kontrollkästchen bestätigen. Bei „Aufnahme fortsetzen“ und „Neu zusammenfassen“ ist eine neue Bestätigung erforderlich.
+
+Für „Sehr gründlich“ stehen drei weitere Modelle zur Wahl. Bonsai 2 27B PTQ1_0 läuft ohne Thinking mit 8.192 Token Kontext. Qwen4 35B-A3B UD-IQ3_XXS läuft ohne MTP, UD-Q4_K_M mit integriertem MTP. Beide Qwen4-Profile verwenden 32.768 Token. Der Installer lädt bei Qwen4 beide GGUF-Teile und baut die zur Auswahl passende CUDA-Laufzeit. Die VRAM-Angaben beziehen sich auf die gemessene Prozessspitze des einzelnen LLM. [VRAM-Rechner und Messungen](https://kienzledoku.de/benchmarks.html#vram)
 
 Das Archiv entpacken, ein Terminal im entpackten Ordner öffnen und ausführen:
 
@@ -69,7 +77,7 @@ Der Commander läuft als systemd-Dienst. Den Status zeigt
 T2med-Aktivierung: **Drittanbieter-Zugriffe verwalten → Per Produktcode aktivieren →
 Produktcode `kienzledoku` eingeben und bestätigen**. Danach erscheint
 **Dr. Thomas Kienzle - KienzleDoku** mit einem **grünen Statuspunkt**.
-Das Linux-Paket 1.8.10 enthält den endgültigen Hersteller-Key in kompilierten
+Das Linux-Paket 1.9 enthält den endgültigen Hersteller-Key in kompilierten
 Binärdateien. Für die URL den aktivierten **KienzleDoku**-Eintrag verwenden.
 Öffentliche Quellcode-Builds ohne privaten Build-Eingang verwenden weiterhin den Demo-Key. Die verlinkte GitHub-Anleitung zeigt alle Schritte mit Bildern.
 

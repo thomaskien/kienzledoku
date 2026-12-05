@@ -130,7 +130,7 @@ class EKGMappingReviewTests(unittest.TestCase):
         form = urllib.parse.urlencode(
             {
                 "csrf": self.state.csrf,
-                "do": "write",
+                "do": "write", "reviewed": "yes", "review_revision": str(self.state.review_revision),
                 "ekg": ekg_text,
                 "sonografie": sonography_text,
                 "output_mode": "structured",
@@ -196,7 +196,7 @@ class EKGMappingReviewTests(unittest.TestCase):
         form = urllib.parse.urlencode(
             {
                 "csrf": self.state.csrf,
-                "do": "write",
+                "do": "write", "reviewed": "yes", "review_revision": str(self.state.review_revision),
                 "ekg": "SYNTHETIC-EKG-IN-SINGLE-BLOCK",
                 "sonografie": "",
                 "output_mode": "single",
@@ -228,7 +228,7 @@ class EKGMappingReviewTests(unittest.TestCase):
                     "entry": [{"response": {"status": "201 Created"}}]}
         self.opener.response = _FHIRResponse(json.dumps(response).encode("utf-8"))
         form = urllib.parse.urlencode({
-            "csrf": self.state.csrf, "do": "write", "output_mode": "structured",
+            "csrf": self.state.csrf, "do": "write", "reviewed": "yes", "review_revision": str(self.state.review_revision), "output_mode": "structured",
             "single_code": "KI", "ekg": "SYNTHETIC-EKG-ONLY", "sonografie": ""})
         reply = self._request("POST", "/action", form, {
             "Cookie": self.cookie, "Content-Type": "application/x-www-form-urlencoded"})

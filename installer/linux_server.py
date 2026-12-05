@@ -36,7 +36,7 @@ def model_request(entry,token):
     if not huggingface and not (entry.get('path')=='whisper/large-v3.pt' and url==whisper_url
                                 and len(sha)==64 and all(c in '0123456789abcdef' for c in sha)):
         raise ValueError('Unerwartete Modellquelle.')
-    headers={'User-Agent':'kienzledoku-installer/1.8.10'}
+    headers={'User-Agent':'kienzledoku-installer/1.9'}
     if huggingface and token:headers['Authorization']='Bearer '+token
     return urllib.request.Request(url,headers=headers)
 
@@ -108,7 +108,7 @@ def main():
         engine.prepare_host();engine.import_models(cfg)
         engine.install_audio(cfg, whisper_vad_patch=args.source/'linux/whisper-kienzlefon-vad.patch')
         if engine.local_role(cfg, 'llm'):
-            engine.build_llama(hw)
+            engine.build_selected_llama(cfg, hw)
         existing=engine.CONFIG/'token.env'
         if cfg['AuthEnabled']:
             if not token and existing.is_file(): token=existing.read_text().splitlines()[0].split('=',1)[1]

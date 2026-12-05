@@ -24,6 +24,8 @@ from kienzledoku_commander.ownership import owner
 class SerialModel(Model):
     backend: str = 'llama.cpp'
     gpu_layers: int = 999
+    runtime_variant: str = 'default'
+    mtp: bool = False
     run_config: str = ''
     batch: int | None = None
     ubatch: int | None = None
@@ -84,6 +86,7 @@ class SerialSettings(Settings):
         p = self.profiles[self.profile_id(quality)]
         return SerialModel(quality=quality,path=p['path'],context=p['context'],slots=p['slots'],kv=p['kv'],
                            model_id=self.profile_id(quality),label=p['label'],backend=p['backend'],gpu_layers=p['gpu_layers'],run_config=p.get('run_config',''),
+                           runtime_variant=p.get('runtime_variant','default'),mtp=p.get('mtp',False),
                            batch=p.get('batch'),ubatch=p.get('ubatch'))
 
     def validate(self):
@@ -109,6 +112,11 @@ class SerialSettings(Settings):
                 raise ValueError('Ungültige Modell-ID.')
             if not Path(p['path']).is_absolute() or p['context'] not in (8192,32768) or p['slots'] != 1:
                 raise ValueError('Nur hinterlegte 8k-/32k-Ein-Slot-Profile verwenden.')
+            variant = p.get('runtime_variant','default')
+            if variant not in ('default','prism','qwen4') or type(p.get('mtp',False)) is not bool:
+                raise ValueError('Unbekannte LLM-Laufzeit oder MTP-Einstellung.')
+            if p.get('mtp') and variant != 'qwen4':
+                raise ValueError('MTP erfordert die Qwen4-Laufzeit.')
             if p['backend'] not in ('llama.cpp','strata') or p['kv'] not in ('q8_0','int8'):
                 raise ValueError('Unbekanntes Backend oder KV-Format.')
             if type(p['gpu_layers']) is not int or not 0 <= p['gpu_layers'] <= 999:
@@ -158,14 +166,22 @@ def model_command(settings,spec,quality):
         return ['/opt/kienzledoku-strata/bin/strata','serve','--profile',spec.run_config,
                 '--host',address.hostname,'--port',str(address.port),'--parallel','1','--offline','--quiet']
     batches = ['--batch-size', str(spec.batch), '--ubatch-size', str(spec.ubatch)] if spec.batch and spec.ubatch else []
-    return [settings.llama_binary,'--model',spec.path,'--alias',quality,
+    binary = settings.llama_binary
+    options = []
+    if spec.runtime_variant != 'default':
+        binary += '-' + spec.runtime_variant
+    if spec.runtime_variant == 'qwen4':
+        options += ['--load-mode','mmap','--lazy-mode','on','-ot','per_layer_token_embd=CPU','--cache-ram','0']
+        if spec.mtp:
+            options += ['--spec-type','draft-mtp','--spec-draft-n-max','3']
+    return [binary,'--model',spec.path,'--alias',quality,
             '--host',address.hostname,'--port',str(address.port),
             '--parallel','1','--ctx-size',str(spec.context),'--n-gpu-layers',str(spec.gpu_layers),
             '--reasoning','off','--reasoning-format','deepseek',
             '--chat-template-kwargs','{"enable_thinking":false}',
             '--no-mmproj','--jinja','--cache-type-k',spec.kv,'--cache-type-v',spec.kv,
             '--flash-attn','on','--fit','off',*batches,'--cont-batching','--top-k','40',
-            '--top-p','0.95','--min-p','0.05','--repeat-penalty','1.0','--log-disable']
+            '--top-p','0.95','--min-p','0.05','--repeat-penalty','1.0',*options,'--log-disable']
 
 class SerialRuntime(Runtime):
     def infer(self,job):

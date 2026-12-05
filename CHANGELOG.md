@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## 1.9 — Linux · 05.12.2026
+
+- Beim Start aus T2med übernimmt Record die Desktop-Aktivierung und setzt den Tastaturfokus auf das Dokumentationsfenster.
+- Die Übernahme in T2med erfordert die Bestätigung der geprüften Dokumentation. Aufnahme fortsetzen und erneutes Zusammenfassen heben die Bestätigung auf.
+- Für „Sehr gründlich“ stehen zusätzlich Bonsai 2 27B PTQ1_0 ohne Thinking, Qwen4 35B-A3B UD-IQ3_XXS ohne MTP und Qwen4 35B-A3B UD-Q4_K_M mit MTP zur Wahl.
+
 ## 1.8.6 — 27.11.2026
 
 - Der Commander meldet das vom Worker bestätigte Whisper-Modell und den beobachteten Speicherbedarf je Komponente und GPU.
