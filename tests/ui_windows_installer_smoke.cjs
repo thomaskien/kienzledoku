@@ -81,6 +81,12 @@ assert.equal(fixture.status,0,fixture.stderr);const bootstrap=JSON.parse(fixture
  assert.equal(await tokenNotice.isVisible(),false);
  await page.locator('#gpu-diar').selectOption('GPU-00000000-0000-0000-0000-000000000001');
  for(const id of ['gemma4-e4b-qat-q4','gemma12-q8','27b-q4'])await page.locator('#model-list input[value="'+id+'"]').check();
+ for(const id of ['bonsai2-27b-ptq1','qwen4-35b-iq3-xxs','qwen4-35b-q4-k-m-mtp']){
+   await page.locator('#model-list input[value="'+id+'"]').check();
+   await page.locator('#quality-sehr_gruendlich').selectOption(id);
+   assert.equal(await page.locator('#quality-sehr_gruendlich').inputValue(),id);
+ }
+ await page.locator('#quality-sehr_gruendlich').selectOption('27b-q4');
  await page.locator('#quality-basis').selectOption('gemma4-e4b-qat-q4');
  await page.locator('input[name=memory_mode][value=parallel]').check();await page.locator('#parallel_model').selectOption('gemma12-q8');
  await page.locator('#default_model').selectOption('gemma12-q8');await page.locator('#diarization_mode').selectOption('with_asr');

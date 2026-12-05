@@ -24,6 +24,7 @@ class IntegrityTests(unittest.TestCase):
         handler.path = '/action'
         handler.authorize = lambda: True
         handler.read_form = lambda: {'csrf': [self.state.csrf], 'do': [action],
+            'reviewed': ['yes'], 'review_revision': [str(self.state.review_revision)],
             'anamnese': ['SYNTHETISCH'], 'output_mode': ['structured'], 'single_code': ['KI']}
         for name in ('_send_html', 'send_response', 'send_header', 'end_headers'):
             setattr(handler, name, Mock())

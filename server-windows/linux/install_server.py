@@ -277,27 +277,54 @@ def install_audio(cfg=None, whisper_vad_patch=None):
     run([sys.executable,'-m','kienzledoku_commander.patch_workers','--whisper',target,'--diar',diar,
          '--backup',STATE/'worker-backup',*patch_args],env=dict(os.environ,PYTHONPATH=str(APP)))
 
-def build_llama(hw):
-    source=BASE/'src/llama.cpp'; build=source/'build-kienzledoku'
-    stamp=STATE/'llama-build.json'
-    identity={'revision':LLAMA_REVISION,'compute_capability':hw['compute_capability'],
-              'ubuntu':ubuntu_version(),'compiler':str(cuda_bin()/'nvcc')}
-    if stamp.exists() and json.loads(stamp.read_text())==identity and (build/'bin/llama-server').is_file(): return
-    source.parent.mkdir(parents=True,exist_ok=True)
+# Separate build directories preserve the existing llama.cpp ABI when switching models.
+LLAMA_BUILDS = {
+    'default': ('ggml-org/llama.cpp', LLAMA_REVISION, '9637'),
+    'prism': ('PrismML-Eng/llama.cpp', '41c86f7d6d0ab27c5d0529958d7ee7aa3091309f', '12220'),
+    'qwen4': ('ggml-org/llama.cpp', '8b8de44c287ae2390adbb7a6d7e251f514602c43', '13000'),
+}
+
+def build_selected_llama(cfg, hw):
+    choices = catalog()
+    variants = {choices[key]['profile'].get('runtime_variant', 'default') for key in cfg['Models']
+                if choices[key]['profile']['backend'] == 'llama.cpp'}
+    for variant in sorted(variants):
+        build_llama(hw, variant)
+
+def build_llama(hw, variant='default'):
+    repository, revision, number = LLAMA_BUILDS[variant]
+    suffix = '' if variant == 'default' else '-' + variant
+    source = BASE/'src'/('llama.cpp' + suffix)
+    build = source/'build-kienzledoku'
+    stamp = STATE/('llama-build' + suffix + '.json')
+    identity = {'revision':revision, 'compute_capability':hw['compute_capability'],
+                'ubuntu':ubuntu_version(), 'compiler':str(cuda_bin()/'nvcc')}
+    server = BASE/'bin'/('llama-server' + suffix)
+    if stamp.exists() and json.loads(stamp.read_text()) == identity and server.is_file():
+        return
+    source.parent.mkdir(parents=True, exist_ok=True)
     if not (source/'.git').exists():
-        run(['git','init',source]);run(['git','-C',source,'remote','add','origin','https://github.com/ggml-org/llama.cpp.git'])
-    run(['git','-C',source,'fetch','--depth','1','origin',LLAMA_REVISION]);run(['git','-C',source,'checkout','--detach','FETCH_HEAD'])
+        run(['git','init',source])
+        run(['git','-C',source,'remote','add','origin',f'https://github.com/{repository}.git'])
+    run(['git','-C',source,'fetch','--depth','1','origin',revision])
+    run(['git','-C',source,'checkout','--detach',revision])
     env=dict(os.environ,PATH=str(cuda_bin())+':'+os.environ['PATH'])
     run(['cmake','--fresh','-S',source,'-B',build,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DGGML_CUDA=ON',
-         '-DGGML_NATIVE=OFF','-DLLAMA_OPENSSL=OFF','-DLLAMA_BUILD_UI=OFF','-DLLAMA_BUILD_NUMBER=9637',
+         '-DGGML_NATIVE=OFF','-DLLAMA_OPENSSL=OFF','-DLLAMA_BUILD_UI=OFF','-DLLAMA_BUILD_NUMBER='+number,
          '-DCMAKE_CUDA_ARCHITECTURES='+hw['compute_capability'].replace('.',''),
          '-DCMAKE_CUDA_COMPILER='+str(cuda_bin()/'nvcc'),
          '-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_BUILD_TOOLS=ON'],env=env)
-    run(['cmake','--build',build,'--target','llama-server','llama-cli','--clean-first','-j','2'],env=env)
+    targets = ['llama-server', 'llama-cli'] if variant == 'default' else ['llama-server']
+    run(['cmake','--build',build,'--target',*targets,'--clean-first','-j','2'],env=env)
+    run([build/'bin'/targets[-1],'--list-devices'],env=env)
     (BASE/'bin').mkdir(exist_ok=True)
-    for name in ('llama-server','llama-cli'):
-        link=BASE/'bin'/name;link.unlink(missing_ok=True);link.symlink_to(build/'bin'/name)
-    run([BASE/'bin/llama-cli','--list-devices'],env=env); save('llama-build.json',identity)
+    for name in targets:
+        link = BASE/'bin'/(name + suffix)
+        pending = link.with_suffix('.next')
+        pending.unlink(missing_ok=True)
+        pending.symlink_to(build/'bin'/name)
+        pending.replace(link)
+    save(stamp.name,identity)
 
 def runtime_settings(cfg,hw):
     choices = catalog()
@@ -466,7 +493,7 @@ def main():
         steps=[('Systempakete und CUDA-Toolkit',prepare_host,()),('Modelle übernehmen',import_models,(cfg,)),
                ('Whisper und pyannote vorbereiten',install_audio,(cfg,ROOT/'whisper-kienzlefon-vad.patch'))]
         if local_role(cfg,'llm'):
-            steps.append(('llama.cpp bereitstellen und kompilieren',build_llama,(hw,)))
+            steps.append(('llama.cpp bereitstellen und kompilieren',build_selected_llama,(cfg,hw)))
         steps.append(('Server konfigurieren',configure,(cfg,hw)))
         for name,action,arguments in steps:
             CURRENT_STEP=name

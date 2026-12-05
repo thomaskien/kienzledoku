@@ -318,12 +318,21 @@ func launch(args []string) error {
 	}
 	cmd := exec.Command(python, script, "--from-connect", mode)
 	cmd.Dir = root
-	cmd.Stdin = strings.NewReader(link)
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		return errors.New("Startkanal für Record konnte nicht geöffnet werden")
+	}
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
 	if err := cmd.Start(); err != nil {
 		return errors.New("Record konnte nicht gestartet werden")
 	}
+	if link != "" {
+		// Transfer activation before the child can process the protocol URL.
+		allowRecordForeground(cmd.Process.Pid)
+	}
+	_, sendErr := io.WriteString(input, link)
+	input.Close()
 	if err := cmd.Wait(); err != nil {
 		var status *exec.ExitError
 		if errors.As(err, &status) {
@@ -333,6 +342,9 @@ func launch(args []string) error {
 			return fmt.Errorf("kienzledoku record wurde mit Fehlercode %d beendet. Bitte das Record-Diagnoseprotokoll pruefen.", status.ExitCode())
 		}
 		return errors.New("Der Record-Prozess konnte nicht abgeschlossen werden")
+	}
+	if sendErr != nil {
+		return errors.New("Aufruf konnte nicht an Record übergeben werden")
 	}
 	return nil
 }

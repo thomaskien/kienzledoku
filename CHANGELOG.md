@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## 1.9 — Windows
+
+- Bei einem Aufruf aus T2med fordert Record den Vordergrund an und gibt den Tastaturfokus an die WebView2-Oberfläche weiter.
+- Vor der Übernahme in T2med bestätigt der Anwender die geprüfte Dokumentation. Aufnahme fortsetzen und neu zusammenfassen erfordern eine erneute Bestätigung.
+- „Sehr gründlich“ bietet zusätzlich Bonsai 2 27B PTQ1_0 ohne Thinking, Qwen4 35B-A3B UD-IQ3_XXS ohne MTP und UD-Q4_K_M mit integriertem MTP an. WSL baut für die gewählten Modelle die jeweils passende CUDA-Laufzeit.
+
 ## 1.8.10 — Windows
 
 - Bei gewählter lokaler Sprechertrennung erklärt der Assistent am Tokenfeld und in der Zusammenfassung, wann ein Hugging-Face-Lesetoken benötigt wird. Vollständige lokale Modelle und Modellarchive lassen sich auch ohne Token verwenden.
