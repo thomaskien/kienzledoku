@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## 1.9 — macOS
+
+- Record holt bei einem Aufruf aus T2med das native Fenster in den Vordergrund. Vor der Übernahme bestätigt der Anwender, dass er die aktuelle Dokumentation geprüft hat.
+- „Sehr gründlich“ bietet zusätzlich Bonsai 2 27B PTQ1_0 ohne Thinking, Qwen4 35B-A3B UD-IQ3_XXS ohne MTP und UD-Q4_K_M mit integriertem MTP an.
+
 ## 1.8.10 — macOS, 29.11.2026
 
 - „KienzleBench starten“ öffnet KienzleBench 1.3 direkt aus den Client-Einstellungen im Standardbrowser. Beide DMGs enthalten die Universal-App mit integriertem Benchmark für Intel und Apple Silicon.

@@ -840,6 +840,7 @@ class SessionState(object):
         self.speech = None
         self.completed_event = threading.Event()
         self.document_revision = 0
+        self.review_revision = 0
         self.ui_process = None
         self.t2med_status = "checking"
         self.t2med_message = "T2med-Verbindung wird geprüft."
@@ -993,6 +994,8 @@ select, input, button { font:inherit; padding:8px 11px; border-radius:8px; }
 select, input { border:1px solid #c7c7cc; background:white; color:inherit; }
 button { border:0; background:#0071e3; color:white; cursor:pointer; font-weight:600; }
 button.secondary { background:#6e6e73; } button.subtle { background:#e8e8ed; color:#1d1d1f; }
+#write-button:disabled { background:#707078; opacity:1; }
+.review-confirmation { display:flex; align-items:center; gap:7px; }
 button:disabled { cursor:default; opacity:.45; }
 .button-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:9px; flex-wrap:nowrap; }
 .quality-control { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:8px 0; }
@@ -1261,9 +1264,12 @@ def page_html(state):
                     <datalist id="single-code-options"><option value="A"><option value="KI"><option value="AI"></datalist></div>
                   </div>
                 </details>
-                <div class="button-row"><span class="small">Die Übernahme schreibt direkt in T2med.</span>
-                  <button type="submit">In T2med übernehmen</button></div>
-              </form>""".format(csrf=html.escape(state.csrf), documentation_fields=documentation_fields,
+                <div class="button-row">
+                  <input type="hidden" name="review_revision" value="{revision}">
+                  <label class="small review-confirmation"><input type="checkbox" id="reviewed" name="reviewed" value="yes" autocomplete="off" required>
+                    Ich habe die Dokumentation überprüft und ggf. korrigiert: Alles ist korrekt.</label>
+                  <button id="write-button" type="submit" disabled>In T2med übernehmen</button></div>
+              </form>""".format(csrf=html.escape(state.csrf), documentation_fields=documentation_fields, revision=state.review_revision,
                             structured_selected=structured_selected, single_selected=single_selected,
                             single_code=html.escape(state.single_code))
         workspace = """
@@ -1498,6 +1504,18 @@ def page_html(state):
   window.addEventListener('kienzledoku-close-request', closeRequested);
   window.addEventListener('kienzledoku-audio-interrupted', () => fetch('/action', {{method:'POST', body:new URLSearchParams({{csrf, do:'speech_stop'}})}}));
   const initialRevision = {initial_revision};
+  const reviewed = document.getElementById('reviewed');
+  const writeButton = document.getElementById('write-button');
+  function clearReview() {{
+    if (reviewed) {{ reviewed.checked = false; writeButton.disabled = true; }}
+  }}
+  if (reviewed) {{
+    reviewed.addEventListener('change', () => {{ writeButton.disabled = !reviewed.checked; }});
+    window.addEventListener('pageshow', clearReview);
+    document.addEventListener('submit', event => {{
+      if (['speech_start', 'llm_regenerate'].includes(event.submitter?.value)) clearReview();
+    }});
+  }}
   {status_layout_script}
   function setServer(id, status, host) {{
     const badge = document.getElementById(id);
@@ -1520,7 +1538,10 @@ def page_html(state):
       const response = await fetch('/status', {{cache:'no-store'}});
       if (!response.ok) return;
       const data = await response.json();
-      if (data.status !== initialStatus || Number(data.document_revision || 0) !== initialRevision) {{
+      const reviewRevision = document.querySelector('input[name="review_revision"]');
+      if (data.status !== initialStatus || Number(data.document_revision || 0) !== initialRevision ||
+          (reviewRevision && String(data.review_revision) !== reviewRevision.value)) {{
+        clearReview();
         window.location.reload(); return;
       }}
       const message = document.getElementById('speech-message');
@@ -1700,7 +1721,7 @@ def show_patient_conflict(active, new_patient=None, new_error='', no_browser=Fal
         if no_browser:
             print('ACHTUNG Gefahr der Patientenverwechslung!')
             return
-        process, _kind = open_ui_window(url, os.path.dirname(os.path.abspath(__file__)))
+        process, _kind = open_ui_window(url, os.path.dirname(os.path.abspath(__file__)), foreground=True)
         while not completed.wait(.25):
             if process is not None and process.poll() is not None: break
     finally:
@@ -1709,7 +1730,7 @@ def show_patient_conflict(active, new_patient=None, new_error='', no_browser=Fal
         server.shutdown(); server.server_close()
 
 
-def open_ui_window(url, script_dir):
+def open_ui_window(url, script_dir, *, foreground=False):
     """Open the local UI in Kienzledoku's native WebKit window."""
     if sys.platform == "darwin":
         helper = os.path.join(script_dir, "kienzledoku_window")
@@ -1724,7 +1745,7 @@ def open_ui_window(url, script_dir):
         helper = ""
 
     if helper and os.path.isfile(helper) and os.access(helper, os.X_OK):
-        command = [helper, '--url-stdin']
+        command = [helper, '--foreground-url-stdin' if foreground and sys.platform == 'darwin' else '--url-stdin']
         icon_path = os.path.join(script_dir, 'assets', 'kienzledoku-record.icns')
         if sys.platform == 'win32':
             profile = tempfile.mkdtemp(prefix='webview-', dir=str(session_dir()))
@@ -1829,6 +1850,7 @@ def make_handler(state):
                 with state.lock:
                     snapshot = state.speech.snapshot()
                     snapshot["document_revision"] = state.document_revision
+                    snapshot["review_revision"] = state.review_revision
                     snapshot["t2med_status"] = state.t2med_status
                     snapshot["t2med_host"] = state.t2med_host
                     snapshot["t2med_message"] = state.t2med_message
@@ -1903,6 +1925,7 @@ def make_handler(state):
                         state.encounter = state.client.get_encounter()
                         state.message = "Behandlungsfall geladen."
                     elif action == "speech_start":
+                        state.review_revision += 1
                         if state.patient is None:
                             raise ValueError("Bitte zuerst den Patienten laden/prüfen.")
                         audio_device = (form.get("audio_device") or [""])[0]
@@ -1917,6 +1940,7 @@ def make_handler(state):
                         state.speech.stop()
                         state.message = ""
                     elif action == "llm_regenerate":
+                        state.review_revision += 1
                         diarized_text = (form.get("diarized_text") or [""])[0]
                         state.speech.set_quality((form.get('quality') or [None])[0])
                         state.speech.regenerate(diarized_text)
@@ -1928,6 +1952,8 @@ def make_handler(state):
                             raise ValueError('Zuerst Aufnahme und Verarbeitung abschließen.')
                         if state.patient is None:
                             raise ValueError("Bitte zuerst den Patienten laden/prüfen.")
+                        if form.get("reviewed") != ["yes"] or form.get("review_revision") != [str(state.review_revision)]:
+                            raise ValueError("Bitte die aktuelle Dokumentation prüfen und die Bestätigung setzen.")
                         incoming = {
                             field: (form.get(field) or [""])[0]
                             for field in state.active_fields
@@ -2033,7 +2059,7 @@ def run_session(deep_link, no_browser=False):
         key_source = ('In Connect eingebetteter KienzleDoku-Hersteller-Key' if production_build()
                       else 'In Connect eingebetteter Key (Demo-Build)')
     try:
-        run_record_window(SessionState(link, client, key_source), cfg, no_browser)
+        run_record_window(SessionState(link, client, key_source), cfg, no_browser, foreground=True)
     finally:
         client.close()
         unregister_window()
@@ -2057,7 +2083,7 @@ def run_test_patient(no_browser=False):
         unregister_window()
 
 
-def run_record_window(state, cfg, no_browser):
+def run_record_window(state, cfg, no_browser, *, foreground=False):
     state.output_mode = cfg['record']['output_mode']
     state.single_code = cfg['record']['single_code']
     def accept_speech_document(document):
@@ -2066,6 +2092,7 @@ def run_record_window(state, cfg, no_browser):
                 return
             state.documentation = normalize_documentation(document, state.active_fields)
             state.document_revision += 1
+            state.review_revision += 1
             state.message = "Spracherkennung abgeschlossen; Dokumentation zur Prüfung übernommen."
 
     state.speech = SpeechRecognitionManager(
@@ -2114,7 +2141,7 @@ def run_record_window(state, cfg, no_browser):
     if not no_browser:
         try:
             state.ui_process, window_kind = open_ui_window(
-                url, os.path.dirname(os.path.abspath(__file__))
+                url, os.path.dirname(os.path.abspath(__file__)), foreground=foreground
             )
             register_window(state.link_data, state.ui_process)
             safe_log("UI window open requested", window=window_kind, ui_port=port)

@@ -22,5 +22,17 @@
     "sha256": "71743f8db0958e7c266cceb7add7b16aa418a964667e471094aa6ae65b9c8298",
     "bytes": 10877158,
     "release": "b9637"
+  },
+  "llama-prism_arm64": {
+    "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12220-41c86f7/llama-prism-b12220-41c86f7-bin-macos-arm64.tar.gz",
+    "sha256": "0281adb71a1d4000181aa3e9a0acbfec4189b1dc67dfb8091847b1c42aa0b10d",
+    "bytes": 13216851,
+    "release": "prism-b12220-41c86f7"
+  },
+  "llama-qwen4_arm64": {
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13000/llama-b13000-bin-macos-arm64.tar.gz",
+    "sha256": "45beee869ac4b17626406e58dfc8bc94935aabe34551b235fd1fbf3f67e6fca2",
+    "bytes": 17078832,
+    "release": "b13000"
   }
 }

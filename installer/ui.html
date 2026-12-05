@@ -622,10 +622,11 @@
       const meta = document.createElement('span'); meta.className = 'model-meta';
       meta.textContent = model.supported ? modelSize(model.bytes) + ' · mindestens ' + model.min_ram_gib + ' GB RAM' : (model.reason || 'Für diese Hardware nicht geeignet');
       if (bootstrap.platform === 'windows') meta.textContent = windowsModelSize(model)+' · '+model.context.toLocaleString('de-DE')+' Token Kontext';
-      if (bootstrap.mac_memory) {
+      if (bootstrap.mac_memory && model.measured_rss_gib != null) {
         const rss = model.measured_rss_gib.toLocaleString('de-DE');
-        meta.textContent += ' · M4-Messung: ' + rss + ' GiB Prozess-RSS bei 32k Kontext';
-        if (model.context !== 32768) meta.textContent += ' (Installer: ' + model.context.toLocaleString('de-DE') + ' Token)';
+        const context = model.short_measurement ? model.context.toLocaleString('de-DE') : '32.768';
+        meta.textContent += (model.short_measurement ? ' · M4-Kurztest: ' : ' · M4-Messung: ') + rss + ' GiB Prozess-RSS bei ' + context + ' Token Kontext';
+        if (!model.short_measurement && model.context !== 32768) meta.textContent += ' (Installer: ' + model.context.toLocaleString('de-DE') + ' Token)';
       }
       description.append(title, meta);
       if (bootstrap.mac_memory && model.test_note) {

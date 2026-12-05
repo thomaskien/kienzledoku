@@ -16,6 +16,14 @@ ALLOWED = {8: ("basis",), 16: ("basis", "gruendlich"), 24: ("gruendlich", "sehr_
 DEFAULTS = {8: "basis", 16: "basis", 24: "gruendlich"}
 
 
+# The legacy profiles keep their original llama.cpp ABI.
+MAC_LLAMA_PROFILES = {
+    'bonsai2-27b-ptq1': ('llama-prism', False),
+    'qwen4-35b-iq3-xxs': ('llama-qwen4', False),
+    'qwen4-35b-q4-k-m-mtp': ('llama-qwen4', True),
+}
+
+
 @dataclass(frozen=True)
 class Model:
     quality: str

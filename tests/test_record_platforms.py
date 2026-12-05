@@ -180,14 +180,33 @@ class LocalHTTPTests(unittest.TestCase):
         self.assertEqual(self.request('GET','/open')[0],403)
         self.assertEqual(self.request('GET','/',headers={'Cookie':self.cookie})[0],200)
         self.assertEqual(self.request('GET','/',headers={'Cookie':self.cookie,'Host':'evil.local'})[0],403)
+    def test_review_is_required_again_after_resume_and_regeneration(self):
+        def page():
+            return self.request('GET', '/', headers={'Cookie': self.cookie})[1].decode()
+        write = {'do': 'write', 'anamnese': 'Synthetische Dokumentation', 'review_revision': '0'}
+        self.assertIn('id="write-button" type="submit" disabled', page())
+        self.post(dict(write))
+        self.client.write_documentation.assert_not_called()
+        write['reviewed'] = 'yes'
+        for action, method in [('speech_start', 'start'), ('llm_regenerate', 'regenerate')]:
+            write['review_revision'] = str(self.state.review_revision)
+            with mock.patch.object(self.state.speech, method):
+                self.post({'do': action})
+            self.post(dict(write))
+            self.client.write_documentation.assert_not_called()
+        write['review_revision'] = str(self.state.review_revision)
+        self.client.write_documentation.return_value = (201, {}, ['A'])
+        self.post(dict(write))
+        self.client.write_documentation.assert_called_once()
+
     def test_uncertain_write_cannot_be_repeated_without_explicit_resolution(self):
         self.client.write_documentation.side_effect=record.FhirError('response lost')
-        self.post({'do':'write','anamnese':'Synthetic documentation'})
+        self.post({'do':'write','reviewed':'yes','review_revision':str(self.state.review_revision),'anamnese':'Synthetic documentation'})
         self.assertTrue(self.state.write_uncertain)
-        self.post({'do':'write','anamnese':'Synthetic documentation'})
+        self.post({'do':'write','reviewed':'yes','review_revision':str(self.state.review_revision),'anamnese':'Synthetic documentation'})
         self.assertEqual(self.client.write_documentation.call_count,1)
         self.post({'do':'write_resolved'})
-        self.post({'do':'write','anamnese':'Synthetic documentation'})
+        self.post({'do':'write','reviewed':'yes','review_revision':str(self.state.review_revision),'anamnese':'Synthetic documentation'})
         self.assertEqual(self.client.write_documentation.call_count,2)
     def test_confirmed_rollback_keeps_draft_without_uncertainty_or_retry(self):
         uncertain_during_call = []
@@ -200,7 +219,7 @@ class LocalHTTPTests(unittest.TestCase):
                         'diagnostics': 'Behandlungsort ist nicht gesetzt.'}]}}}
                 ]}, ['Anamnese'])
         self.client.write_documentation.side_effect = rejected_write
-        self.post({'do': 'write', 'anamnese': 'Synthetic draft'})
+        self.post({'do': 'write', 'reviewed':'yes','review_revision':str(self.state.review_revision),'anamnese': 'Synthetic draft'})
         self.assertEqual(uncertain_during_call, [True])
         self.assertEqual(self.client.write_documentation.call_count, 1)
         self.assertFalse(self.state.write_uncertain)
@@ -209,7 +228,7 @@ class LocalHTTPTests(unittest.TestCase):
         page = self.request('GET', '/', headers={'Cookie': self.cookie})[1].decode()
         self.assertIn('Nicht gespeichert: T2med', page)
         self.assertNotIn('Schreibausgang unklar.', page)
-        self.post({'do': 'write', 'anamnese': 'Synthetic draft'})
+        self.post({'do': 'write', 'reviewed':'yes','review_revision':str(self.state.review_revision),'anamnese': 'Synthetic draft'})
         self.assertEqual(self.client.write_documentation.call_count, 2)
     def test_cross_origin_and_bad_csrf_cannot_write(self):
         self.request('POST','/action','do=write',{'Cookie':self.cookie,'Origin':'https://untrusted.example'})
@@ -230,7 +249,7 @@ class LocalHTTPTests(unittest.TestCase):
         # Recording alone never enables writes before a valid patient is loaded.
         self.state.patient = None
         self.state.speech.status = record.STATUS_READY
-        self.post({'do': 'write', 'anamnese': 'Synthetic draft'})
+        self.post({'do': 'write', 'reviewed':'yes','review_revision':str(self.state.review_revision),'anamnese': 'Synthetic draft'})
         self.client.write_documentation.assert_not_called()
 
 class SettingsHTTPTests(unittest.TestCase):

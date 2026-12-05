@@ -1,4 +1,4 @@
-KienzleDoku 1.8.10 für macOS
+KienzleDoku 1.9 für macOS
 
 Client einrichten
 Ziehen Sie KienzleDoku.app aus dem DMG in „Programme“. Alternativ können Sie
@@ -36,6 +36,10 @@ kienzledoku-record://record und im Connect-Betrieb mit kienzledoku://record.
 Wenn noch ein früherer Starter geöffnet wird, beenden Sie KienzleDoku und
 öffnen Sie die neue App bei gedrückter Wahltaste. Ab macOS 12 können Sie
 beide Aufrufarten der neuen App zuordnen.
+
+Vor „In T2med übernehmen“ bestätigen Sie, dass Sie die Dokumentation geprüft
+und gegebenenfalls korrigiert haben. Wenn Sie die Aufnahme fortsetzen oder
+eine neue Zusammenfassung anfordern, bestätigen Sie die neue Fassung erneut.
 
 Client entfernen
 Schließen Sie laufende Aufnahmen. Öffnen Sie die Client-Einstellungen und

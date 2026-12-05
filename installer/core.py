@@ -28,8 +28,9 @@ from kienzledoku_product_key import production_build
 from kienzledoku_config import DEFAULT_COMMANDER_URL
 
 from installer import mac_memory
+from kienzledoku_commander.config import MAC_LLAMA_PROFILES
 
-VERSION = '1.8.10'
+VERSION = '1.9'
 SEPARATE_CLIENT = (ROOT.parent / 'commander-installer').is_file()
 from installer.options import SERVER_ROLES, ASR_MODELS, roles, local_role
 GRADES = ('basis', 'gruendlich', 'sehr_gruendlich')
@@ -139,7 +140,9 @@ def bootstrap(hw=None, support=None):
     hw = hw or hardware()
     models = []
     for model in CATALOG:
-        entry = dict(model, measured_rss_gib=mac_memory.LLM_RSS[model['id']])
+        mid = model['id']
+        entry = dict(model, measured_rss_gib=mac_memory.LLM_RSS.get(mid, mac_memory.SHORT_RUN_RSS.get(mid)),
+                     short_measurement=mid in mac_memory.SHORT_RUN_RSS)
         entry['supported'] = bool(hw['server_supported'] and hw['ram_gib'] >= model['min_ram_gib'])
         entry['reason'] = '' if entry['supported'] else 'Für lokalen Betrieb mindestens %s GB gemeinsamer Arbeitsspeicher erforderlich.' % model['min_ram_gib']
         models.append(entry)
@@ -276,6 +279,10 @@ def download(url,destination,expected,progress=lambda text:None,cancel=None):
     return destination
 
 
+def model_files(model):
+    return model.get('files', [model])
+
+
 def extract_archive(archive,directory):
     directory=Path(directory); directory.mkdir(parents=True,exist_ok=True)
     with tarfile.open(archive) as tar:
@@ -327,6 +334,8 @@ def commander_toml(cfg,version_root,support):
             data += ['', '[benchmark_models.'+q(mid)+']', 'path = '+q(support/'models'/mid/m['filename']),
                      'label = '+q(m['label']), 'context = '+str(m['context']), 'slots = 1', 'kv = "q8_0"',
                      'parallel_available = '+str(memory >= parallel).lower()]
+            if 'quantization' in m:
+                data.append('quantization = '+q(m['quantization']))
     return '\n'.join(data)+'\n'
 
 
@@ -466,9 +475,11 @@ class Installer:
             existing=0
             if llm:
                 for m in CATALOG:
-                    path=self.support/'models'/m['id']/m['filename']
-                    if m['id'] in cfg['selected_models'] and path.is_file() and path.stat().st_size==m['bytes']:
-                        existing+=m['bytes']
+                    if m['id'] in cfg['selected_models']:
+                        for part in model_files(m):
+                            path = self.support/'models'/m['id']/part['filename']
+                            if path.is_file() and path.stat().st_size == part['bytes']:
+                                existing += part['bytes']
             if shutil.disk_usage(self.support).free<max(2*2**30,size-existing): raise ValueError('Für die gewählten Komponenten ist nicht genug freier Speicherplatz vorhanden.')
             version=self.support/'versions'/(VERSION+'-'+secrets.token_hex(4)); version.mkdir(parents=True)
             from installer.update_macos import mark_version
@@ -503,15 +514,20 @@ class Installer:
                 self.run([runtime,version/'kienzledoku_vad.py'])
             if llm:
                 self.report('Metal-Laufzeit bereitstellen',18)
-                info=LOCKS['llama_'+self.hw['arch']]; archive=self.support/'downloads/llama.tar.gz'
-                download(info['url'],archive,info['sha256'],self.report,self.cancel)
-                extract_archive(archive,version/'llama-unpack')
-                executable=next((version/'llama-unpack').rglob('llama-server'))
-                shutil.copytree(executable.parent,version/'llama',symlinks=True)
+                directories = {MAC_LLAMA_PROFILES.get(mid, ('llama', False))[0] for mid in cfg['selected_models']}
+                for directory in sorted(directories):
+                    info = LOCKS[directory+'_'+self.hw['arch']]
+                    archive = self.support/'downloads'/(directory+'.tar.gz')
+                    download(info['url'],archive,info['sha256'],self.report,self.cancel)
+                    unpack = version/(directory+'-unpack')
+                    extract_archive(archive,unpack)
+                    executable, = unpack.rglob('llama-server')
+                    shutil.copytree(executable.parent,version/directory,symlinks=True)
                 for m in CATALOG:
                     if m['id'] in cfg['selected_models']:
                         self.report('Modell installieren: '+m['label'],25)
-                        download(m['url'],self.support/'models'/m['id']/m['filename'],m['sha256'],self.report,self.cancel)
+                        for part in model_files(m):
+                            download(part['url'],self.support/'models'/m['id']/part['filename'],part['sha256'],self.report,self.cancel)
             if asr:
                 self.report('Whisper-Laufzeit einrichten',45)
                 self.run([python,'-m','venv',version/'asr-venv'])

@@ -21,12 +21,42 @@ class MacMemoryTests(unittest.TestCase):
     def test_selectable_models_match_linux_files_and_have_observations(self):
         from installer.linux_cli import native_catalog
         linux_models = native_catalog(core.ROOT / 'server-windows')
-        self.assertEqual(self.models.keys(), linux_models.keys())
-        self.assertEqual(self.models.keys(), mac_memory.LLM_RSS.keys())
-        for mid, model in self.models.items():
+        from kienzledoku_commander.config import MAC_LLAMA_PROFILES
+        self.assertEqual(self.models.keys(), linux_models.keys() | MAC_LLAMA_PROFILES.keys())
+        self.assertEqual(linux_models.keys(), mac_memory.LLM_RSS.keys())
+        for mid in linux_models:
+            model = self.models[mid]
             with self.subTest(mid=mid):
                 self.assertIn(model['sha256'], [f['sha256'] for f in linux_models[mid]['files']])
         self.assertEqual(self.models['gemma-e2b-qat-q4']['context'], 8192)
+
+    def test_new_profiles_use_all_pinned_parts_in_order(self):
+        identities = {
+            'bonsai2-27b-ptq1': (8192, ['53107f530aa52eb00912263ab1ee29bd199261c87cd7b4ad4ca1318c1fe33ee3']),
+            'qwen4-35b-iq3-xxs': (32768, ['5dd9d1b30830d9573649aa1d2d2e5a6533e2f6c8eba27bd6e042c6a2adb50ecb',
+                                            '419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4']),
+            'qwen4-35b-q4-k-m-mtp': (32768, ['e726deb276e49404c7f4c9f9b095755f658504fc7a2debd81c23f50be45f7d76',
+                                               '419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4'])
+        }
+        from kienzledoku_commander.config import load_settings
+        for mid, (context, hashes) in identities.items():
+            with self.subTest(mid=mid), tempfile.TemporaryDirectory() as tmp:
+                model = self.models[mid]
+                files = core.model_files(model)
+                self.assertEqual([f['sha256'] for f in files], hashes)
+                self.assertEqual(model['bytes'], sum(f['bytes'] for f in files))
+                self.assertEqual(model['filename'], files[0]['filename'])
+                self.assertFalse(model['default'])
+                self.assertEqual(model['quality'], 'sehr_gruendlich')
+                cfg = dict(self.cfg, quality_models={'sehr_gruendlich': mid}, selected_models=[mid])
+                root = Path(tmp)
+                with patch.object(core, 'hardware', return_value=dict(self.hw, ram_gib=64)):
+                    (root/'commander.toml').write_text(core.commander_toml(cfg, root/'version', root))
+                settings = load_settings(root/'commander.toml')
+                for quality in ('@'+mid, 'sehr_gruendlich'):
+                    spec = settings.model(quality)
+                    self.assertEqual((spec.model_id, spec.context, spec.slots), (mid, context, 1))
+                    self.assertEqual(Path(spec.path), root/'models'/mid/files[0]['filename'])
 
     def test_upgrade_drops_retired_selection_and_preserves_other_grades(self):
         retired = 'gemma31-qat-q4'

@@ -12,7 +12,7 @@ from .session_memory import SessionMemory
 
 from .errors import BackendFailure, Busy, Conflict, InvalidRequest
 
-VERSION = '1.8.10'
+VERSION = '1.9'
 
 
 def choices(settings, loaded=None):

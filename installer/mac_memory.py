@@ -7,6 +7,10 @@ LLM_RSS = {
     'gemma-e2b-qat-q4': 2.76, 'gemma4-e4b-qat-q4': 5.32, 'gemma12-qat-q4': 7.58,
     'gemma12-q8': 12.83, 'gemma26-qat-q4': 14.26,
 }
+# M4 Metal smoke tests, one synthetic completion at the catalog context.
+# These have shorter prompts than the original GP60 measurements.
+SHORT_RUN_RSS = {'bonsai2-27b-ptq1': 6.15, 'qwen4-35b-iq3-xxs': 9.89, 'qwen4-35b-q4-k-m-mtp': 12.26}
+M4_PRESSURE_WARNING = {'qwen4-35b-iq3-xxs', 'qwen4-35b-q4-k-m-mtp'}
 # Lowest observed system headroom during the corresponding M4 singleton runs.
 M4_REMAINING = {'gemma12-q8': 2.74, 'gemma26-qat-q4': 2.55}
 # Large-v3: largest observed RSS. Turbo: larger of RSS and physical footprint.
@@ -28,7 +32,15 @@ def requirements(cfg, model):
     diar_mode = cfg['diarization_mode']
     # Installed quality levels alternate. The catalog floor is for the whole Mac.
     floor = model['min_ram_gib'] if model else 0
-    llm = LLM_RSS[model['id']] if model else 0
+    llm = 0
+    if model:
+        mid = model['id']
+        if mid in LLM_RSS:
+            llm = LLM_RSS[mid]
+        else:
+            # Budget the first GGUF in full, or the observed short run plus
+            # 1.5 GiB, whichever is greater. Qwen maps the embedding shard lazily.
+            llm = max(model['files'][0]['bytes'] / 2**30, SHORT_RUN_RSS[mid] + 1.5)
     audio_phase = max(whisper, diar) if diar_mode == 'serial' else whisper + diar
     llm_serial = llm + (diar if diar_mode == 'resident' else 0)
     # On a diar job with no ASR role, with_asr may still overlap the resident LLM.
@@ -70,6 +82,9 @@ def recommendation(cfg, ram, catalog):
         if mid=='27b-q4' and ram<=32 and asr and cfg['asr_model']=='large-v3':
             caution = True
             evidence = 'Mit Large v3 blieben im Paralleltest auf dem M4 mit 32 GiB nur 3,88 GiB frei.'
+        if mid in M4_PRESSURE_WARNING and ram <= 32:
+            caution = overlap
+            evidence = 'macOS meldete im M4-Einzeltest mit 32 GiB zeitweise erhöhten Speicherdruck.'
         if mid in M4_REMAINING and ram <= 32:
             caution = overlap
             evidence = f'Im Einzeltest auf dem M4 mit 32 GiB blieben {gib(M4_REMAINING[mid])} RAM frei.'

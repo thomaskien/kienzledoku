@@ -13,6 +13,7 @@ from urllib.request import Request, ProxyHandler, HTTPRedirectHandler, build_ope
 
 from kienzledoku_document import parse_documentation_json
 from .errors import BackendFailure, Busy
+from .config import MAC_LLAMA_PROFILES
 
 MAX_REPLY = 32 * 1024 * 1024
 
@@ -219,7 +220,16 @@ class Runtime:
                 raise BackendFailure("Der interne LLM-Port wird bereits von einem anderen Dienst verwendet.")
         except OSError:
             pass
-        argv = [self.settings.llama_binary, "--model", spec.path, "--alias", quality,
+        binary = self.settings.llama_binary
+        options = []
+        if self.settings.platform == "macos" and spec.model_id in MAC_LLAMA_PROFILES:
+            directory, mtp = MAC_LLAMA_PROFILES[spec.model_id]
+            binary = str(Path(binary).parent.parent / directory / 'llama-server')
+            if directory == 'llama-qwen4':
+                options = ['--load-mode','mmap','--lazy-mode','on','-ot','per_layer_token_embd=CPU','--cache-ram','0']
+            if mtp:
+                options += ['--spec-type','draft-mtp','--spec-draft-n-max','3']
+        argv = [binary, "--model", spec.path, "--alias", quality,
             "--host", address.hostname, "--port", str(address.port),
             "--parallel", str(spec.slots), "--ctx-size", str(spec.context), "--n-gpu-layers", "999",
             "--reasoning", "off", "--reasoning-format", "deepseek",
@@ -227,7 +237,7 @@ class Runtime:
             "--cache-type-k", spec.kv, "--cache-type-v", spec.kv,
             "--flash-attn", "on", "--fit", "off", "--cont-batching",
             "--top-k", "40", "--top-p", "0.95", "--min-p", "0.05", "--repeat-penalty", "1.0",
-            "--log-disable"]
+            *options, "--log-disable"]
         # llama.cpp can log request bodies at verbose levels. No medical server output is retained.
         env = dict(os.environ)
         if self.settings.platform == "linux":
