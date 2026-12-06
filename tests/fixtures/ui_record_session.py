@@ -32,7 +32,12 @@ class FakeSpeech(SpeechRecognitionManager):
             ]
         if os.environ.get('KIENZLEDOKU_TEST_COMMANDER_UI') == 'single':
             self.quality_profiles = [{'id': 'basis', 'label': 'Qwen3.5 4B Q4', 'default': True}]
-        if self.commander and self.quality_profiles:
+        if os.environ.get('KIENZLEDOKU_TEST_COMMANDER_UI') == 'models':
+            options = [dict(id='@qwen', label='Sehr gründlich · Qwen', default=False),
+                       dict(id='@bonsai', label='Sehr gründlich · Bonsai', default=True)]
+            with mock.patch.object(self.commander, 'request', return_value={'data': [], 'model_options': options}):
+                self._refresh_quality_profiles()
+        elif self.commander and self.quality_profiles:
             # Older Linux/WSL servers put model names in label; exercise the real client adapter.
             with mock.patch.object(self.commander,'request',return_value={'data':self.quality_profiles}):
                 self.quality_profiles = self.commander.profiles()
@@ -46,12 +51,15 @@ class FakeSpeech(SpeechRecognitionManager):
         self.live_transcript = 'Ärztliche Äußerung: Öl, Füße, Übelkeit – α.'
 
     def stop(self):
-        if os.environ.get('KIENZLEDOKU_TEST_COMMANDER_UI') == '1':
+        if os.environ.get('KIENZLEDOKU_TEST_COMMANDER_UI') in ('1', 'models'):
             self.requested_quality = self.selected_quality
-            self.used_quality = 'basis'
+            modern = os.environ.get('KIENZLEDOKU_TEST_COMMANDER_UI') == 'models'
+            self.used_quality = self.selected_quality if modern else 'basis'
             self.diarized_text = '[SPEAKER_00] Synthetisches Testgespräch: Übelkeit seit gestern.'
             self.message = 'Dokumentation erstellt. Synthetischer UI-Test.'
             self.commander_notice = 'Die Verarbeitung mit „Gründlich“ ist fehlgeschlagen. Die Dokumentation wurde mit „Basis“ erstellt.'
+            if modern:
+                self.commander_notice = ''
             self.status = STATUS_PROCESSING
             def finish():
                 if self.on_document:

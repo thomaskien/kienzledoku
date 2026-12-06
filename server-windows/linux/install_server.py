@@ -126,6 +126,8 @@ def validate_config(cfg, vram_mib):
             raise ValueError('Unter 8 GB VRAM verschärft seriell mit serieller Sprechertrennung wählen.')
         if local_role(cfg,'asr') and cfg.get('AsrModel')!='turbo-int8':
             raise ValueError('Unter 8 GB VRAM Whisper large-v3-turbo int8 wählen.')
+    if cfg.get('ReanalysisUnload','if_needed') not in ('if_needed','always'):
+        raise ValueError('Ungültige Speicherstrategie für die Nachanalyse.')
     if cfg.get('DiarizationMode') not in (None,'resident','with_asr','serial'): raise ValueError('Ungültige Speichernutzung der Sprechertrennung.')
     if (local_role(cfg,'llm') and not cfg['Models']) or len(cfg['Models']) != len(set(cfg['Models'])): raise ValueError('Ungültige Modellauswahl.')
     if len({choices[key]['quality'] for key in cfg['Models']}) != len(cfg['Models']): raise ValueError('Modell-IDs müssen eindeutig sein.')
@@ -331,9 +333,12 @@ def build_llama(hw, variant='default'):
 def runtime_settings(cfg,hw):
     choices = catalog(cfg)
     profiles={}
+    reference_file = Path(__file__).with_name('vram-reference.json')
+    reference = json.loads(reference_file.read_text()) if 'GpuUuids' in cfg else {}
     for key in cfg['Models']:
         item=choices[key]
         profiles[item['quality']]=dict(item['profile'],path=str(BASE/'models'/item['files'][0]['path']),
+                                      grade=item.get('grade'), vram_mib=reference.get(key),
                                       label=item['label'],mode=cfg['Profiles'][key]['Mode'],
                                       parallel_vram_mib=item.get('parallel_vram_mib'),fallbacks=item.get('fallbacks',
                                       {'basis':[],'gruendlich':['basis'],'sehr_gruendlich':['gruendlich','basis']}.get(item['quality'],[])))
@@ -344,6 +349,7 @@ def runtime_settings(cfg,hw):
                 load_timeout=600,backend_timeout=7200,queue_timeout=1800)
     if 'GpuUuids' in cfg:
         server['gpu_uuids'] = cfg['GpuUuids']
+        server['reanalysis_unload'] = cfg.get('ReanalysisUnload','if_needed')
         server['tier'] = max(1, server['tier'])
     if 'ParallelModel' in cfg:
         server['resident_quality']=choices[cfg['ParallelModel']]['quality'] if cfg['ParallelModel'] else ''

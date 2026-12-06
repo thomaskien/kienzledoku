@@ -1,5 +1,15 @@
 # Änderungsprotokoll
 
+## 1.9.2 — Linux · 06.12.2026
+
+- Record zeigt Qualitätsstufe und Modellname für jedes installierte LLM. Eine neue Aufnahme beginnt mit dem residenten Modell. Über „Neu zusammenfassen“ lässt sich dasselbe Transkript mit einem anderen Modell vergleichen.
+- Bei einer Nachanalyse misst der Commander nach dem Entladen des bisherigen LLM den freien Speicher auf der Ziel-GPU. Der Richtwert des neuen Modells plus 1.024 MiB Reserve entscheidet, ob Audio-Modelle auf dieser GPU Platz machen. Alternativ lässt sich beim Installieren „bei jedem Modellwechsel“ wählen.
+- Für pyannote stehen „Immer im Grafikspeicher halten“, „Gemeinsam mit Whisper laden und entladen“ und „Nur zur Sprechertrennung laden“ zur Wahl.
+- KienzleBench 1.4 liegt bei. Die Checkbox „pyannote für den Benchmark entladen“ gilt bis zum Ende oder Ablauf der jeweiligen Sitzung. Der Commander meldet das Entladen und die Wiederherstellung.
+- Bei der Installation können abgewählte LLM-Dateien nach Einzelwahl und Bestätigung von der Festplatte entfernt werden. Der Installer prüft die Dateien und schützt gemeinsam benötigte Modellteile.
+
+- Für „Sehr gründlich“ ist Qwen4 35B-A3B UD-IQ4_XS ohne MTP mit 32.768 Token auswählbar. Bei UD-Q4_K_M mit MTP zeigt der Installer die Empfehlung „>24 GB VRAM“ an.
+
 ## 1.9 — Linux · 05.12.2026
 
 - Beim Start aus T2med übernimmt Record die Desktop-Aktivierung und setzt den Tastaturfokus auf das Dokumentationsfenster.

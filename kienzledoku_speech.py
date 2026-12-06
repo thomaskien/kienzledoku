@@ -363,6 +363,8 @@ class SpeechRecognitionManager(object):
     def _refresh_quality_profiles(self):
         profiles = self.commander.profiles()
         with self.lock:
+            if not self.quality_profiles and profiles and profiles[0]['id'].startswith('@'):
+                self.selected_quality = next((p['id'] for p in profiles if p.get('default')), profiles[0]['id'])
             self.quality_profiles = profiles
             allowed = [profile['id'] for profile in profiles]
             if self.selected_quality != 'auto' and self.selected_quality not in allowed:
@@ -637,7 +639,7 @@ class SpeechRecognitionManager(object):
         document = None
         error_message = ""
         try:
-            document = self._document_text(text)
+            document = self._document_text(text, reanalysis=True)
         except Exception as exc:
             error_message = str(exc)
 
@@ -659,17 +661,17 @@ class SpeechRecognitionManager(object):
                     self.status = STATUS_ERROR
                     self.message = "LLM-Ergebnis konnte nicht in die Oberfläche übernommen werden"
 
-    def _document_text(self, text):
+    def _document_text(self, text, reanalysis=False):
         if self.commander:
+            if not self.quality_profiles:
+                self._refresh_quality_profiles()
             with self.lock:
                 if self.status == STATUS_RECORDING:
                     raise ValueError('Die Aufnahme läuft noch. Zuerst die Aufnahme beenden.')
                 quality = self.selected_quality
-            if not self.quality_profiles:
-                self._refresh_quality_profiles()
             document, metadata = self.commander.extract(
                 text, quality, self.quality_profiles, recording_finalized=True,
-                fields=self.active_fields)
+                fields=self.active_fields, **({'reanalysis': True} if reanalysis and self.quality_profiles[0]['id'].startswith('@') else {}))
             with self.lock:
                 self.commander_notice = metadata['notice']
                 self.requested_quality = metadata['requested_quality']

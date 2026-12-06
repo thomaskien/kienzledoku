@@ -98,6 +98,7 @@ class LinuxModeTests(unittest.TestCase):
     def test_release_19_profiles_through_installer_and_commander(self):
         variants = {'bonsai2-27b-ptq1': ('prism',8192,False),
                     'qwen4-35b-iq3-xxs': ('qwen4',32768,False),
+                    'qwen4-35b-iq4-xs': ('qwen4',32768,False),
                     'qwen4-35b-q4-k-m-mtp': ('qwen4',32768,True)}
         for active,(variant,context,mtp) in variants.items():
             with self.subTest(active=active):
@@ -127,6 +128,20 @@ class LinuxModeTests(unittest.TestCase):
                 with mock.patch.object(install_server,'ROOT',ROOT/'server-windows'), mock.patch.object(install_server,'build_llama') as build:
                     install_server.build_selected_llama(cfg, {'compute_capability':'8.6'})
                     self.assertEqual([call.args[1] for call in build.call_args_list],['prism','qwen4'])
+
+    def test_qwen4_vram_recommendation_on_24_gb(self):
+        iq4 = 'qwen4-35b-iq4-xs'
+        mtp = 'qwen4-35b-q4-k-m-mtp'
+        cfg,_,_,output,_ = self.ask_server(vram=24576, responses={
+            'Zu installierende Modelle': iq4+','+mtp,
+            'Sehr gründlich — aktives Modell': mtp})
+        iq4_line, = [line for line in output.splitlines() if line.startswith(iq4+' —')]
+        mtp_line, = [line for line in output.splitlines() if line.startswith(mtp+' —')]
+        self.assertIn('19714 MiB',iq4_line)
+        self.assertNotIn('>24 GB',iq4_line)
+        self.assertIn('>24 GB VRAM empfohlen',mtp_line)
+        self.assertIn('23590 MiB',mtp_line)
+        self.assertEqual(cfg['QualityModels']['sehr_gruendlich'],mtp)
 
     def test_oversized_models_are_marked_and_remain_selectable(self):
         cfg,runtime,_,output,_=self.ask_server(vram=4096, responses={

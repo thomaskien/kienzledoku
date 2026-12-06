@@ -1,5 +1,5 @@
 #!/bin/sh
-# KienzleBench 1.3 stores reports and settings next to its executable.
+# KienzleBench 1.4 stores reports and settings next to its executable.
 set -eu
 umask 077
 source_dir=$(dirname -- "$(readlink -f -- "$0")")

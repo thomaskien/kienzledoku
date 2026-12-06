@@ -1,0 +1,13 @@
+{
+  "version": "1.4",
+  "go": "go version go1.24.13 darwin/arm64",
+  "files": [
+    {
+      "file": "Kienzlebench-1.4-Linux",
+      "os": "linux",
+      "arch": "amd64",
+      "bytes": 10494100,
+      "sha256": "0f44d1b4aaa7a27390f4ed98b94b9b446d9b7d1d2dfd5cc3bd417addb25c7589"
+    }
+  ]
+}
