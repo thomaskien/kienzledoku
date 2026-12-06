@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAYLOAD = ROOT.parent if (ROOT.parent/'server/models.json').exists() else ROOT
 SERVER = PAYLOAD/'server' if (PAYLOAD/'server').exists() else ROOT/'server-windows'
 BRIDGE = PAYLOAD/'WizardBridge.ps1' if (PAYLOAD/'WizardBridge.ps1').exists() else ROOT/'windows/WizardBridge.ps1'
-VERSION = '1.9'
+VERSION = '1.9.2'
 from installer.options import SERVER_ROLES, ASR_MODELS, local_role, roles
 CATALOG = json.loads((SERVER/'models.json').read_text(encoding='utf-8-sig'))
 DIAR_TOKEN_NOTICE = ('Ohne Hugging-Face-Lesetoken ist die lokale Sprechertrennung nur möglich, wenn das Modell '
@@ -57,7 +57,19 @@ def inspect_system():
     result = subprocess.run(ps_args('Inspect'), capture_output=True, timeout=45,
                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     if result.returncode: raise ValueError('Windows-Voraussetzungen konnten nicht gelesen werden. Bitte den Installer erneut öffnen.')
-    return json.loads(result.stdout.decode('utf-8-sig'))
+    info = json.loads(result.stdout.decode('utf-8-sig'))
+    if info.get('previous'):
+        helper = 'windows/model_cleanup.py' if (SERVER/'windows/model_cleanup.py').is_file() else 'linux/model_cleanup.py'
+        try:
+            wsl = Path(os.environ['SystemRoot'])/'System32/wsl.exe'
+            probe = subprocess.run([str(wsl), '--distribution', 'kienzledoku-server', '--user', 'root',
+                                    '--cd', str(SERVER), '--exec', 'python3', helper, 'inventory'],
+                                   capture_output=True, timeout=12, check=True,
+                                   creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            info['installed_models'] = json.loads(probe.stdout)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            info['model_inventory_unavailable'] = True
+    return info
 
 
 def address(value):
@@ -129,6 +141,7 @@ def defaults(hw, support):
                commander_url=cc['commander']['url'], commander_token=commander_token,
                network=old.get('NetworkMode','local'), listen_host=old.get('NetworkAddress') or next(iter(hw['lan_addresses']),''),
                auth_enabled=old.get('AuthEnabled',False), server_token='', remote_llm_url=old.get('RemoteLlmUrl',''), remote_llm_token='',remote_diar_url=old.get('RemoteDiarUrl',''),remote_diar_token='',asr_model=old.get('AsrModel','turbo-int8' if hw['vram_mib']<7936 else 'large-v3'),
+               reanalysis_unload=old.get('ReanalysisUnload','if_needed'), cleanup_models=[], cleanup_confirmed=False,
                selected_models=old.get('Models',['qwen4-q4']), quality_models=old.get('QualityModels',{}),
                memory_mode='parallel' if old.get('ParallelModel') else 'serial', parallel_model=old.get('ParallelModel',''),
                default_model=old.get('DefaultModel','qwen4-q4'), diarization_mode=old.get('DiarizationMode') or ('resident' if old.get('ParallelModel') else 'serial'),
@@ -165,11 +178,13 @@ def bootstrap(hw=None, support=None):
         supported = hw['server_supported']
         models.append(dict(id=mid,label=m['label'],quality=m['grade'],bytes=sum(f['bytes'] for f in m['files']),
                            min_ram_gib=m.get('recommended_wsl_gib',16)+4, supported=supported,
+                           installed_bytes=(hw.get('info', {}).get('installed_models') or {}).get(mid, 0),
                            peak_mib=PEAK_MIB[mid], context=m['profile']['context'],
                            parallel_supported=supported,
                            reason='Die Voraussetzungen für den lokalen Server fehlen.'))
     public_hw = {k:v for k,v in hw.items() if k!='info'}
     return dict(version=VERSION,platform='windows',hardware=public_hw,models=models,defaults=cfg,
+                model_inventory_unavailable=bool(hw.get('info', {}).get('model_inventory_unavailable')),
                 production_key=production_build(ROOT),docs_url=DOCS,diar_token_notice=DIAR_TOKEN_NOTICE,
                 audio_models={key: dict(bytes=size, peak_mib=PEAK_MIB[key]) for key,size in audio_sizes().items()},
                 fields=[dict(id=f,label=DOCUMENT_LABELS[f],default=f in DEFAULT_DOCUMENT_FIELDS) for f in DOCUMENT_FIELDS],
@@ -180,9 +195,9 @@ def bootstrap(hw=None, support=None):
 
 def validate(cfg, hw):
     if not isinstance(cfg,dict) or set(cfg)!=set(defaults(hw,None)): raise ValueError('Unvollständige oder unbekannte Einstellungen.')
-    for key, choices in dict(mode=('client','server','combined'),server_role=tuple(SERVER_ROLES),asr_model=ASR_MODELS,connection_mode=('direct','connect'),network=('local','lan'),memory_mode=('serial','parallel'),diarization_mode=('resident','with_asr','serial'),audio_cache=('ram','disk')).items():
+    for key, choices in dict(mode=('client','server','combined'),server_role=tuple(SERVER_ROLES),asr_model=ASR_MODELS,connection_mode=('direct','connect'),network=('local','lan'),memory_mode=('serial','parallel'),reanalysis_unload=('if_needed','always'),diarization_mode=('resident','with_asr','serial'),audio_cache=('ram','disk')).items():
         if cfg[key] not in choices: raise ValueError('Ungültige Auswahl: '+key)
-    for key in ('t2med_insecure','auth_enabled','asr_on_demand','diarization','autostart','verify','verify_models','cleanup_staging','recheck_models'):
+    for key in ('t2med_insecure','auth_enabled','asr_on_demand','diarization','autostart','verify','verify_models','cleanup_staging','recheck_models','cleanup_confirmed'):
         if type(cfg[key]) is not bool: raise ValueError('Ungültige Einstellung: '+key)
     for key in SECRETS:
         if not isinstance(cfg[key],str) or len(cfg[key])>4096 or any(c.isspace() for c in cfg[key]): raise ValueError('Ungültiges Token.')
@@ -192,6 +207,15 @@ def validate(cfg, hw):
     c=client.defaults(); c['connection'].update(target=cfg['t2med_url'],mode=cfg['connection_mode'],allow_insecure_tls=cfg['t2med_insecure']); client.validate(c)
     if list(validate_fields(cfg['fields']))!=cfg['fields']: raise ValueError('Ungültige Dokumentationsfelder.')
     if not isinstance(cfg['prompt'],str) or not cfg['prompt'].strip() or len(cfg['prompt'])>65536: raise ValueError('Prompt fehlt oder ist zu lang.')
+    remove = cfg['cleanup_models']
+    if not isinstance(remove, list) or not all(isinstance(mid, str) for mid in remove):
+        raise ValueError('Ungültige Auswahl zum Entfernen von Modellen.')
+    if remove:
+        installed = hw.get('info', {}).get('installed_models') or {}
+        selected = cfg['selected_models'] if local_role(cfg,'llm') else []
+        if (cfg['mode'] == 'client' or not cfg['cleanup_confirmed'] or len(remove) != len(set(remove))
+                or any(mid not in CATALOG or not installed.get(mid) or mid in selected for mid in remove)):
+            raise ValueError('Bitte nur abgewählte, vorhandene Modelle zum Entfernen ausdrücklich bestätigen.')
     if cfg['mode']=='client': return cfg
     if not hw['server_supported']: raise ValueError('Lokaler Server benötigt Windows 11 x64, NVIDIA ab 4 GB VRAM und mindestens 20 GB RAM. Nur Client benötigt dies nicht.')
     if not roles(cfg): raise ValueError('Mindestens einen Serverdienst auswählen.')
@@ -239,6 +263,9 @@ def plan(cfg, hw=None):
             lines.append('LLM: '+('seriell' if cfg['memory_mode']=='serial' else 'parallel: '+CATALOG[cfg['parallel_model']]['label']))
             lines += [GRADES[g]+': '+CATALOG[m]['label'] for g,m in cfg['quality_models'].items()]
             download += sum(f['bytes'] for m in cfg['selected_models'] for f in CATALOG[m]['files'])
+        if cfg['cleanup_models']:
+            lines.append('Nach erfolgreicher Installation endgültig entfernen: ' +
+                         ', '.join(CATALOG[mid]['label'] for mid in cfg['cleanup_models']))
         sizes = audio_sizes()
         if local_role(cfg,'asr'):
             download += sizes[cfg['asr_model']]

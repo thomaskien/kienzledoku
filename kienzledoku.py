@@ -1120,6 +1120,8 @@ def page_html(state):
         else:
             options = ['<option value="auto"%s>Standard (%s)</option>' % (
                 ' selected' if selected_quality == 'auto' else '', html.escape(default_label))]
+            if profiles and profiles[0]['id'].startswith('@'):
+                options = []
             for profile in profiles:
                 options.append('<option value="%s"%s>%s</option>' % (
                     html.escape(profile['id'], quote=True),
@@ -1128,7 +1130,7 @@ def page_html(state):
             quality_control = (
                 '<div class="quality-control" id="processing-quality-control"><label for="processing-quality">Verarbeitung</label>'
                 '<select id="processing-quality" name="quality" aria-label="Verarbeitungsqualität"%s>%s</select>'
-                '<span class="small">Wird erst nach dem Ende der Aufnahme angewendet.</span></div>'
+                '</div>'
             ) % (' disabled' if not profiles else '', ''.join(options))
 
     status_notices = []
@@ -1577,12 +1579,11 @@ def page_html(state):
           const label = document.createElement('label'); label.htmlFor = 'processing-quality'; label.textContent = 'Verarbeitung';
           const select = document.createElement('select'); select.id = 'processing-quality'; select.name = 'quality'; select.setAttribute('aria-label', 'Verarbeitungsqualität');
           const defaultProfile = profiles.find(p => p.default) || profiles[0];
-          select.add(new Option('Standard (' + defaultProfile.label + ')', 'auto'));
+          if (!profiles[0].id.startsWith('@')) select.add(new Option('Standard (' + defaultProfile.label + ')', 'auto'));
           profiles.forEach(p => select.add(new Option(p.label, p.id)));
-          select.value = [...select.options].some(option => option.value === chosen) ? chosen : 'auto';
+          select.value = [...select.options].some(option => option.value === chosen) ? chosen : (profiles[0].id.startsWith('@') ? defaultProfile.id : 'auto');
           select.dataset.profiles = signature;
-          const hint = document.createElement('span'); hint.className = 'small'; hint.textContent = 'Wird erst nach dem Ende der Aufnahme angewendet.';
-          control.append(label, select, hint);
+          control.append(label, select);
         }}
         control.dataset.profiles = signature;
       }}

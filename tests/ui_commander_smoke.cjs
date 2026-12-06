@@ -13,7 +13,7 @@ const root = path.resolve(__dirname, '..');
   fs.writeFileSync(path.join(directory, 'allow-patient'), 'synthetic');
   const child = spawn(process.argv[2] || 'python3', ['-u', 'tests/fixtures/ui_record_session.py'], {
     cwd: root,
-    env: { ...process.env, KIENZLEDOKU_CONFIG_DIR: directory, KIENZLEDOKU_TEST_COMMANDER_UI: '1' },
+    env: { ...process.env, KIENZLEDOKU_CONFIG_DIR: directory, KIENZLEDOKU_TEST_COMMANDER_UI: process.env.KIENZLEDOKU_TEST_COMMANDER_UI || '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stderr.resume();
@@ -35,22 +35,27 @@ const root = path.resolve(__dirname, '..');
     await page.goto(url);
     await page.getByRole('heading', { name: 'Aufnahme läuft', exact: true }).waitFor();
     const quality = page.getByLabel('Verarbeitungsqualität');
-    const labels = ['Standard (Basis)', 'Basis', 'Gründlich', 'Sehr gründlich'];
+    const modern = process.env.KIENZLEDOKU_TEST_COMMANDER_UI === 'models';
+    const chosen = modern ? '@qwen' : 'gruendlich';
+    const labels = modern ? ['Sehr gründlich · Qwen', 'Sehr gründlich · Bonsai'] : ['Standard (Basis)', 'Basis', 'Gründlich', 'Sehr gründlich'];
+    if (modern) assert.equal(await quality.inputValue(), '@bonsai');
+    assert.equal(await page.getByText('Wird erst nach dem Ende der Aufnahme angewendet.', { exact: true }).count(), 0);
     assert.deepEqual(await quality.locator('option').allTextContents(), labels);
-    await quality.selectOption('gruendlich');
+    await quality.selectOption(chosen);
     await page.getByRole('heading', { name: 'Aufnahme läuft', exact: true }).click();
     // At least one status refresh must preserve the user's local selection.
     await page.waitForFunction(() => document.querySelector('#processing-quality').dataset.profiles);
-    assert.equal(await quality.inputValue(), 'gruendlich');
+    assert.equal(await quality.inputValue(), chosen);
     assert.deepEqual(await quality.locator('option').allTextContents(), labels);
     await page.getByRole('button', { name: 'Aufnahme stoppen', exact: true }).click();
     await page.getByRole('button', { name: 'Aufnahme fortsetzen', exact: true }).waitFor();
-    assert.equal(await page.getByLabel('Verarbeitungsqualität').inputValue(), 'gruendlich');
+    assert.equal(await page.getByLabel('Verarbeitungsqualität').inputValue(), chosen);
     assert.equal(await page.locator('#audio-settings').count(), 0);
     await page.waitForFunction(() => document.querySelector('#processing-quality').dataset.profiles);
     assert.deepEqual(await page.getByLabel('Verarbeitungsqualität').locator('option').allTextContents(), labels);
-    await page.getByText('Angefordert: Gründlich · Erstellt mit: Basis', { exact: true }).waitFor();
-    await page.getByRole('status').filter({ hasText: 'Die Dokumentation wurde mit „Basis“ erstellt.' }).waitFor();
+    const expected = modern ? 'Angefordert: Sehr gründlich · Qwen · Erstellt mit: Sehr gründlich · Qwen' : 'Angefordert: Gründlich · Erstellt mit: Basis';
+    await page.getByText(expected, { exact: true }).waitFor();
+    if (!modern) await page.getByRole('status').filter({ hasText: 'Die Dokumentation wurde mit „Basis“ erstellt.' }).waitFor();
     assert.deepEqual(await page.locator('.doc-field textarea').evaluateAll(nodes => nodes.map(n => n.name)), ['anamnese','befund','ekg','sonografie','therapie','prozedere','notiz']);
     await page.getByText('Technische Informationen', { exact: true }).click();
     assert.match(await page.locator('.prompt-tooltip summary').getAttribute('title'), /Synthetischer aktiver Prompt/);
@@ -67,7 +72,7 @@ const root = path.resolve(__dirname, '..');
     const exitCode = await exited;
     clearTimeout(timeout);
     assert.equal(exitCode, 0);
-    console.log('Commander UI: grade labels with older model-name responses, selection across polling, stop, actual quality and fallback notice OK');
+    console.log(modern ? 'Record: resident model and same-grade comparison across polling and stop OK' : 'Record: legacy selection and fallback notice OK');
   } finally {
     if (browser) await browser.close();
     if (child.exitCode === null) { child.kill(); await exited; }

@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## 1.9.2 — Windows
+
+- Record bietet beim erneuten Zusammenfassen die installierten Modelle einzeln an. Der Commander prüft den verfügbaren Grafikspeicher beim Wechsel.
+- Unter „Sehr gründlich“ ist Qwen4 35B-A3B UD-IQ4_XS ohne MTP hinzugekommen. Für UD-Q4_K_M mit MTP empfiehlt der Assistent mehr als 24 GB VRAM.
+- Bei einer erneuten Installation lassen sich einzelne abgewählte LLM-Dateien nach Bestätigung aus WSL entfernen.
+- KienzleBench 1.4 ist über das Startmenü erreichbar und kann die Sprechertrennung für eine Benchmark-Sitzung vorübergehend entladen.
+
 ## 1.9 — Windows
 
 - Bei einem Aufruf aus T2med fordert Record den Vordergrund an und gibt den Tastaturfokus an die WebView2-Oberfläche weiter.

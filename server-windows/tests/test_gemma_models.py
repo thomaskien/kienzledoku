@@ -57,7 +57,7 @@ class GemmaModels(unittest.TestCase):
         return commander, runtime
 
     def test_all_models_have_distinct_public_ids_and_verified_sources(self):
-        self.assertEqual(12, len(CATALOG))
+        self.assertEqual(13, len(CATALOG))
         self.assertEqual(len(CATALOG), len({x['quality'] for x in CATALOG.values()}))
         proof = json.loads((ROOT/'evidence/gemma-publisher-verification-1.8.json').read_text())
         for row in proof['models']:
@@ -73,6 +73,7 @@ class GemmaModels(unittest.TestCase):
     def test_windows_19_profiles_build_and_launch_selected_engines(self):
         variants = {'bonsai2-27b-ptq1': ('prism', 8192, False),
                     'qwen4-35b-iq3-xxs': ('qwen4', 32768, False),
+                    'qwen4-35b-iq4-xs': ('qwen4', 32768, False),
                     'qwen4-35b-q4-k-m-mtp': ('qwen4', 32768, True)}
         cfg = configuration(models=list(variants), default=next(iter(variants)))
         with patch.object(install_server, 'ROOT', ROOT), patch.object(install_server, 'build_llama') as build:

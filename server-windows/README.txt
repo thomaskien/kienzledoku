@@ -1,7 +1,7 @@
-﻿# kienzledoku Serverkomponenten 1.8
+﻿# kienzledoku Serverkomponenten 1.9.2
 
-Die Serverkomponenten gehören jetzt zur gemeinsamen Version **1.8**. Unter
-Windows das gemeinsame `kienzledoku-1.8-windows-x64-setup.exe` öffnen und
+Die Serverkomponenten gehören jetzt zur gemeinsamen Version **1.9.2**. Unter
+Windows das gemeinsame `kienzledoku-1.9.2-windows-x64-setup.exe` öffnen und
 Server oder Client und Server wählen. Es richtet eine eigene Ubuntu-24.04-WSL2-
 Umgebung mit Whisper large-v3, pyannote Community-1, llama.cpp und Commander ein.
 Die vorherige separate Serverausgabe hieß 1.13; sie bleibt unverändert erhalten.
@@ -14,7 +14,7 @@ enthalten; öffentliche Quellen enthalten kein produktives Schlüsselmaterial.
 
 ## Start
 
-`kienzledoku-1.8-windows-x64-setup.exe` unter Windows 11 x64 öffnen.
+`kienzledoku-1.9.2-windows-x64-setup.exe` unter Windows 11 x64 öffnen.
 Alternativ das gleichnamige ZIP entpacken und die EXE darin starten.
 Der Assistent nutzt Windows PowerShell 5.1 und Windows Forms; Python muss auf
 Windows nicht vorinstalliert sein. Das Setup ist nicht digital signiert.
@@ -559,3 +559,13 @@ Der zusätzliche Parsercheck benötigt Python 3, PowerShell und einen C++17-Comp
 Windows. Unter Linux meldet es ausdrücklich SKIP und zählt nicht als bestanden.
 Unter Windows PowerShell 5.1 kann es mit `powershell.exe -NoProfile -File
 tests\test_private_files.ps1 -RequireWindows` ohne Administratorrechte ausgeführt werden.
+
+## Modellwechsel und KienzleBench in Version 1.9.2
+
+In Record können Sie für eine neue Zusammenfassung eines vorhandenen Transkripts ein installiertes Modell wählen. Das resident konfigurierte Modell ist vorausgewählt. Bei der automatischen Speicherstrategie gibt der Commander zuerst das bisherige LLM frei. Auf der Ziel-GPU vergleicht er den freien Speicher mit dem gemessenen Bedarf des neuen Modells plus 1.024 MiB. Alternativ können Sie beim Modellwechsel die Audio-Modelle jedes Mal gemäß ihrer Betriebsart entladen lassen.
+
+Für die Sprechertrennung gibt es drei Betriebsarten. **Immer geladen** hält pyannote bei der Nachanalyse bereit. **Zusammen mit Whisper** koppelt die Ladezeit an Whisper. **Seriell** lädt pyannote für die Sprechertrennung zwischen Transkription und Zusammenfassung. KienzleBench 1.4 kann für eine Messung ausdrücklich das Entladen von pyannote anfordern. Bei Sitzungsende oder Ablauf der Sitzungsfrist stellt der Commander den regulären Betrieb wieder her.
+
+Unter **Sehr gründlich** steht außerdem Qwen4 35B-A3B UD-IQ4_XS ohne MTP zur Wahl. Die gemessene Prozessspitze beträgt 19.714 MiB. Für UD-Q4_K_M mit integriertem MTP werden mehr als 24 GB VRAM empfohlen.
+
+Beim erneuten Setup können Sie vorhandene, abgewählte Dokumentationsmodelle einzeln zur Bereinigung markieren. Nach Ihrer Bestätigung und erfolgreicher Installation prüft der Installer die Dateien in WSL vor dem Entfernen. Das Windows-Modellarchiv, gemeinsam genutzte Dateien und eigene Änderungen bleiben erhalten.

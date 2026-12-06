@@ -124,6 +124,8 @@ def validate_config(cfg, vram_mib):
             raise ValueError('Unter 8 GB VRAM verschärft seriell mit serieller Sprechertrennung wählen.')
         if local_role(cfg,'asr') and cfg.get('AsrModel')!='turbo-int8':
             raise ValueError('Unter 8 GB VRAM Whisper large-v3-turbo int8 wählen.')
+    if cfg.get('ReanalysisUnload','if_needed') not in ('if_needed','always'):
+        raise ValueError('Ungültige Speicherstrategie für die Nachanalyse.')
     if cfg.get('DiarizationMode') not in (None,'resident','with_asr','serial'): raise ValueError('Ungültige Speichernutzung der Sprechertrennung.')
     if (local_role(cfg,'llm') and not cfg['Models']) or len(cfg['Models']) != len(set(cfg['Models'])): raise ValueError('Ungültige Modellauswahl.')
     if len({choices[key]['quality'] for key in cfg['Models']}) != len(cfg['Models']): raise ValueError('Modell-IDs müssen eindeutig sein.')
@@ -329,9 +331,11 @@ def build_llama(hw, variant='default'):
 def runtime_settings(cfg,hw):
     choices = catalog()
     profiles={}
+    reference = json.loads(Path(__file__).with_name('vram-reference.json').read_text())
     for key in cfg['Models']:
         item=choices[key]
         profiles[item['quality']]=dict(item['profile'],path=str(BASE/'models'/item['files'][0]['path']),
+                                      grade=item.get('grade'), vram_mib=reference.get(key),
                                       label=item['label'],mode=cfg['Profiles'][key]['Mode'],
                                       parallel_vram_mib=item.get('parallel_vram_mib'),fallbacks=item.get('fallbacks',
                                       {'basis':[],'gruendlich':['basis'],'sehr_gruendlich':['gruendlich','basis']}.get(item['quality'],[])))
@@ -340,6 +344,7 @@ def runtime_settings(cfg,hw):
                 profiles=profiles,prompt_path=str(CONFIG/'prompt_documentation.txt'),control_dir='/run/kienzledoku-commander',
                 diar_control_dir='/run/kienzledoku-commander-diar',max_pending=4,max_remembered=8,max_payload_mib=512,
                 load_timeout=600,backend_timeout=7200,queue_timeout=1800)
+    server['reanalysis_unload'] = cfg.get('ReanalysisUnload','if_needed')
     if 'GpuUuids' in cfg:
         server['gpu_uuids'] = cfg['GpuUuids']
         server['tier'] = max(1, server['tier'])

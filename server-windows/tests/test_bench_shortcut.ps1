@@ -49,10 +49,19 @@ try{
 
     $report=Join-Path $directory 'persoenlicher-bericht.txt'
     [IO.File]::WriteAllText($report,'keep')
+    $old=Join-Path $directory 'Kienzlebench-1.3-Windows.exe'
+    [IO.File]::WriteAllText($old,'user-owned')
+    Install-KienzleBench $package $menu
+    Assert ([IO.File]::ReadAllText($old) -ceq 'user-owned') 'Modified previous binary was removed'
+    [IO.File]::Copy((Join-Path $root 'bundled/kienzlebench/Kienzlebench-1.3-Windows.exe'),$old,$true)
+    $shortcut.TargetPath=$old
+    $shortcut.Save()
     [IO.File]::WriteAllText($target,'older binary')
     Install-KienzleBench $package $menu
     Install-KienzleBench $package $menu
     Assert ([IO.File]::ReadAllText($target) -ceq $expected) 'Upgrade or repeat install failed'
+    Assert (!(Test-Path -LiteralPath $old)) 'Previous released binary survived upgrade'
+    Assert ($shell.CreateShortcut($link).TargetPath -eq $target) 'Old link target after upgrade'
     Complete-KienzledokuUninstall @{Client=$directory;ServerConfig=$null} $false $false
     Assert ((Test-Path -LiteralPath $link) -and (Test-Path -LiteralPath $target)) 'Partial uninstall removed the shared tool'
     Remove-KienzleBench $menu

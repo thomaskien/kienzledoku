@@ -11,6 +11,7 @@
   "large-v3": 2828,
   "pyannote": 2332,
   "qwen4-35b-iq3-xxs": 16728,
+  "qwen4-35b-iq4-xs": 19714,
   "qwen4-35b-q4-k-m-mtp": 23590,
   "qwen4-q4": 3722,
   "turbo-int8": 1456

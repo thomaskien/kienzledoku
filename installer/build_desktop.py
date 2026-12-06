@@ -14,7 +14,7 @@ import tarfile
 import tempfile
 import zipfile
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='1.9'
+VERSION='1.9.2'
 sys.path.insert(0,str(ROOT))
 from installer.product_key_build import ProductKeyBuild
 def run(argv,**kw): subprocess.run(list(map(str,argv)),check=True,**kw)
@@ -86,6 +86,7 @@ def main():
         server=payload/'server';server.mkdir()
         copy(ROOT/'LICENSE',server/'LICENSE')
         ps_copy(ROOT/'server-windows/windows',server/'windows')
+        copy(ROOT/'server-windows/linux/model_cleanup.py', server/'windows/model_cleanup.py')
         copy(ROOT/'server-windows/linux/vram-reference.json', server/'windows/vram-reference.json')
         for name in ('VERSION','models.json','audio-files.json','audio-turbo-files.json','ubuntu.json','README.md'):copy(ROOT/'server-windows'/name,server/('README.txt' if name=='README.md' else name))
         with tarfile.open(server/'linux-payload.tar','w') as tar:

@@ -1,0 +1,13 @@
+{
+  "version": "1.4",
+  "go": "go version go1.24.13 darwin/arm64",
+  "files": [
+    {
+      "file": "Kienzlebench-1.4-Windows.exe",
+      "os": "windows",
+      "arch": "amd64",
+      "bytes": 10592768,
+      "sha256": "93350dcd1e54450a2ae42d149f77fb5391bdbc635e038b817dba7691f7625feb"
+    }
+  ]
+}

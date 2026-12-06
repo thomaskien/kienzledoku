@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import math
 import os
+import re
 from pathlib import Path
 import socket
 import threading
@@ -63,6 +64,7 @@ class API(ThreadingHTTPServer):
         self.fields = tuple(commander.settings.enabled_fields)
         self.prompt = active_prompt(self.prompt_template, self.fields)
         self.profiles = None
+        self.model_options = []
         if ":" in address[0]:
             self.address_family = socket.AF_INET6
         super().__init__(address, Handler)
@@ -77,6 +79,13 @@ class API(ThreadingHTTPServer):
                 self.prompt = remote_settings["prompt"]
                 self.prompt_template = remote_settings["prompt_template"]
                 self.profiles = remote_profiles["data"]
+                options = remote_profiles.get("model_options", [])
+                if not isinstance(options, list) or len(options) > 64 or any(
+                        not isinstance(p, dict) or not isinstance(p.get("id"), str)
+                        or not re.fullmatch(r"@[a-z0-9_]{1,63}", p["id"]) for p in options):
+                    raise ValueError()
+                self.model_options = options
+                commander.runtime.remote_model_options = tuple(p['id'] for p in options)
                 if (not isinstance(self.prompt, str) or not self.prompt or
                         not isinstance(self.prompt_template, str) or not self.prompt_template or
                         not isinstance(self.profiles, list) or
@@ -190,7 +199,9 @@ class Handler(BaseHTTPRequestHandler):
             raise BackendFailure("Eine Commander-Weiterleitung darf nicht verkettet werden.")
         self.server.refresh_remote()
         if extraction:
-            if set(value) - {"quality", "transcript", "request_id", "recording_finalized"}:
+            if set(value) - {"quality", "transcript", "request_id", "recording_finalized", "reanalysis"}:
+                raise InvalidRequest()
+            if type(value.get("reanalysis", False)) is not bool:
                 raise InvalidRequest()
             text = value.get("transcript")
             if not isinstance(text, str) or not text.strip():
@@ -235,6 +246,8 @@ class Handler(BaseHTTPRequestHandler):
             payload["messages"] = [{"role": "system", "content": self.server.prompt}] + payload["messages"] + [
                 {"role": "system", "content": technical_contract(self.server.fields)}]
         job_payload = {"llm": payload, "fields": self.server.fields, "hop": bool(hop)}
+        if extraction and value.get("reanalysis"):
+            job_payload["reanalysis"] = True
         if cfg.remote_llm_url:
             forwarded = dict(value)
             forwarded["recording_finalized"] = True
@@ -315,6 +328,10 @@ class Handler(BaseHTTPRequestHandler):
                         "context_per_slot": cfg.model(q).context_per_slot,
                         "slots": cfg.model(q).slots, "fallback": cfg.fallback(q)} for q in order]
                 value = {"object": "list", "data": data}
+                if url.path == "/v1/runtime/profiles":
+                    options = self.server.model_options if cfg.remote_llm_url else getattr(cfg, "record_models", lambda: [])()
+                    if options:
+                        value["model_options"] = options
             elif post and url.path in ("/v1/documentation/extract", "/v1/chat/completions"):
                 value = self._llm(self._json(), url.path.endswith("/extract"))
             elif post and url.path in ("/v1/asr/final-block", "/v1/diarize"):

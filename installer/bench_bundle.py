@@ -8,6 +8,8 @@ import tempfile
 
 def include(platform, directory):
     source = Path(__file__).resolve().parents[1] / 'bundled/kienzlebench'
+    if platform == 'windows':
+        source = source / 'windows'
     manifest = json.loads((source / 'build-manifest.json').read_text())
     binary, = (item for item in manifest['files'] if item['os'] == platform)
     name = binary['file']

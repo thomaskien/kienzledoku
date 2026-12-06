@@ -15,9 +15,9 @@ import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
 VERSION=(ROOT/'VERSION').read_text().strip()
-if not re.fullmatch(r'\d+\.\d+',VERSION):
+if not re.fullmatch(r'\d+\.\d+(?:\.\d+)?',VERSION):
     raise SystemExit('VERSION muss Haupt- und laufende Unterversion enthalten, z. B. 1.9 oder 1.10.')
-FILE_VERSION=VERSION+'.0.0'
+FILE_VERSION='.'.join((VERSION.split('.') + ['0', '0'])[:4])
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--makensis',default=shutil.which('makensis'))
