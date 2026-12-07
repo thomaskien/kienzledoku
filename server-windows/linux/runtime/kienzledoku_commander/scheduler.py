@@ -35,6 +35,7 @@ class Job:
     failure_code: str | None = None
     model_changes: list = field(default_factory=list)
     backend_metrics: dict = field(default_factory=dict)
+    audio_fits: bool | None = None
 
 
 class Commander(BenchmarkMixin):
@@ -54,7 +55,9 @@ class Commander(BenchmarkMixin):
         self._phase = "starting"
         self._last_error = None
         self._uncertain = True
+        self._unconfirmed_workers = set()
         self._return_after_llm = False
+        self._resume_asr = False
         self._awaiting_documentation = False
         self._retry_at = 0.0
         self._closing = False
@@ -88,7 +91,7 @@ class Commander(BenchmarkMixin):
         roles = set(self.settings.enabled_roles)
         # Strict serial mode: cold at startup, retain Whisper between audio
         # blocks, and leave it cold after another role has unloaded it.
-        asr = "asr" in roles and (not self.settings.asr_on_demand or bool(self._loaded["asr"]))
+        asr = "asr" in roles and (not self.settings.asr_on_demand or bool(self._loaded["asr"]) or self._resume_asr)
         if self.settings.memory_mode == "serial":
             return {"asr": asr,
                     "diar": False, "llm": None}
@@ -123,6 +126,14 @@ class Commander(BenchmarkMixin):
         benchmark = self._benchmark_target(job)
         if benchmark is not None:
             return benchmark
+        if self._mac_reanalysis(job):
+            desired = dict(self._loaded, llm=job.quality)
+            if not job.audio_fits:
+                desired['asr'] = False
+                desired['diar'] = self.settings.diarization_mode == 'resident'
+            if self.settings.diarization_mode == 'serial':
+                desired['diar'] = False
+            return self._runtime_target(desired)
         return self._runtime_target(self._diar_policy(self._desired_legacy(job), job.role))
 
     def _desired_legacy(self, job):
@@ -163,8 +174,9 @@ class Commander(BenchmarkMixin):
             del self._remembered[min(done)[1]]
 
     def submit(self, role, payload, quality=None, request_id=None, benchmark_session=None):
-        if benchmark_session is None and role == 'llm' and quality is not None and quality not in self.settings.allowed and not self.settings.remote_llm_url:
-            raise InvalidRequest()
+        if benchmark_session is None and role == 'llm' and quality is not None and not self.settings.remote_llm_url:
+            if quality not in self.settings.allowed and not getattr(self.settings, 'accepts_model_option', lambda q: False)(quality):
+                raise InvalidRequest()
         if role not in ("asr", "diar", "llm"):
             raise InvalidRequest()
         if role not in self.settings.enabled_roles:
@@ -172,7 +184,7 @@ class Commander(BenchmarkMixin):
         if role == "llm" and self.settings.remote_llm_url:
             allowed = getattr(self.runtime, "remote_allowed", self.settings.allowed)
             quality = getattr(self.runtime, "remote_default", self.settings.default) if quality is None else quality
-            if quality not in allowed:
+            if quality not in allowed and quality not in getattr(self.runtime, 'remote_model_options', ()):
                 raise InvalidRequest("Diese Verarbeitungsstufe ist am Remote-Commander nicht verfügbar.")
         else:
             quality = self.settings.quality(quality) if role == "llm" else None
@@ -264,6 +276,9 @@ class Commander(BenchmarkMixin):
 
     def _available(self, job):
         remote = (job.role == "llm" and self.settings.remote_llm_url) or (job.role == "diar" and self.settings.remote_diar_url)
+        if (job.benchmark_session and self._benchmark and self._benchmark['unload_diarization']
+                and (self._loaded['diar'] or 'diar' in self._unconfirmed_workers)):
+            return False
         if job.role in self._blocked or (not remote and not self._loaded[job.role]):
             return False
         if job.role == "llm" and not remote and (self._loaded["llm"] != self.settings.runtime_quality(job.quality) or self._llm_fault):
@@ -287,6 +302,7 @@ class Commander(BenchmarkMixin):
         if isinstance(error, BackendFailure) and fallback and fallback not in job.attempted:
             job.attempted.append(job.quality)
             job.quality = fallback
+            job.audio_fits = None
             self._pending.appendleft(job)
             self._return_after_llm = True
         else:
@@ -317,7 +333,7 @@ class Commander(BenchmarkMixin):
                     value = {**value, "commander": {
                         "request_id": job.id, "requested_quality": requested,
                         "used_quality": used, "fallback_used": fallback,
-                        "notice": remote.get("notice") if remote else (("Die angeforderte Verarbeitung ist fehlgeschlagen. Die Dokumentation wurde mit %s erstellt." % LABELS[used]) if fallback else None),
+                        "notice": remote.get("notice") if remote else (("Die angeforderte Verarbeitung ist fehlgeschlagen. Die Dokumentation wurde mit %s erstellt." % (LABELS.get(used) or self.settings.model(used).label)) if fallback else None),
                         "total_seconds": round(time.monotonic() - job.submitted_at, 4),
                         "initial_wait_seconds": round((job.started_at or time.monotonic()) - job.submitted_at, 4),
                     }}
@@ -358,6 +374,8 @@ class Commander(BenchmarkMixin):
     def _publish(self, role, value):
         with self._condition:
             self._loaded[role] = value
+            if role == 'asr' and value:
+                self._resume_asr = False
             if self._benchmark:
                 self._benchmark['sampler'].wake.set()
             if role == "llm" and value is None:
@@ -372,6 +390,8 @@ class Commander(BenchmarkMixin):
         # persistent LLM may continue concurrently with already queued ASR.
         with self._condition:
             loaded = dict(self._loaded)
+            if self._mac_reanalysis(selected) and loaded['asr'] and not desired['asr']:
+                self._resume_asr = True
             llm_fault = self._llm_fault
         def measured(role, operation, callback):
             started = time.monotonic()
@@ -415,9 +435,13 @@ class Commander(BenchmarkMixin):
         except Exception:
             # A partial copy or lost control reply invalidates prior readiness.
             # Never send work into a closed gate: that would block its own recovery.
-            self._publish(role, False)
+            with self._condition:
+                self._unconfirmed_workers.add(role)
+                self._publish(role, False)
             raise
-        self._publish(role, value)
+        with self._condition:
+            self._unconfirmed_workers.discard(role)
+            self._publish(role, value)
 
     def _changed(self, desired, selected, future):
         with self._condition:
@@ -448,10 +472,36 @@ class Commander(BenchmarkMixin):
                     self._failed(selected, BackendFailure())
             self._condition.notify_all()
 
+    def _mac_reanalysis(self, job):
+        return (job is not None and job.role == 'llm' and job.payload.get('reanalysis')
+                and self.settings.platform == 'macos' and not self.settings.remote_llm_url
+                and self.settings.runtime_quality(job.quality) != self.settings.baseline_llm)
+
+    def _measure_mac_model(self, target, job):
+        self._perform_change(target, False, job)
+        mid = self.settings.model(job.quality).model_id
+        needed = self.settings.benchmark_models.get(mid, {}).get('ram_required_mib')
+        fits = bool(needed and self.runtime.mac_audio_fits(needed))
+        with self._condition:
+            job.audio_fits = fits
+
     def _start_change(self, desired, selected=None):
         if self._transition or time.monotonic() < self._retry_at:
             return False
         force = self._uncertain
+        if (self._mac_reanalysis(selected) and self.settings.reanalysis_unload == 'if_needed'
+                and selected.audio_fits is None and not force):
+            if any(j.role == 'llm' for j in self._active.values()):
+                return False
+            target = dict(self._loaded, llm=None)
+            self._planned = None
+            self._blocked = {'llm'}
+            self._phase = 'preparing_model'
+            self._transition = True
+            self._change_target = target
+            future = self._changes.submit(self._measure_mac_model, target, selected)
+            future.add_done_callback(lambda result: self._changed(target, selected, result))
+            return True
         managed = set(self.settings.enabled_roles)
         if self.settings.remote_llm_url:
             managed.discard("llm")

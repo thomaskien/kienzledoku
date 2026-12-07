@@ -25,6 +25,17 @@ def gib(value):
     return f'{value:.2f}'.rstrip('0').rstrip('.').replace('.', ',') + ' GiB'
 
 
+def model_budget_gib(model):
+    mid = model['id']
+    if mid in LLM_RSS:
+        return LLM_RSS[mid]
+    first = model['files'][0]['bytes'] / 2**30
+    if mid in SHORT_RUN_RSS:
+        return max(first, SHORT_RUN_RSS[mid] + 1.5)
+    # Unmeasured split GGUF with CPU-mapped embedding shard.
+    return first + 1.5
+
+
 def requirements(cfg, model):
     """Maximum over separate load phases; one LLM, regardless of installed count."""
     whisper = WHISPER[cfg['asr_model']] if local_role(cfg, 'asr') else 0
@@ -32,15 +43,7 @@ def requirements(cfg, model):
     diar_mode = cfg['diarization_mode']
     # Installed quality levels alternate. The catalog floor is for the whole Mac.
     floor = model['min_ram_gib'] if model else 0
-    llm = 0
-    if model:
-        mid = model['id']
-        if mid in LLM_RSS:
-            llm = LLM_RSS[mid]
-        else:
-            # Budget the first GGUF in full, or the observed short run plus
-            # 1.5 GiB, whichever is greater. Qwen maps the embedding shard lazily.
-            llm = max(model['files'][0]['bytes'] / 2**30, SHORT_RUN_RSS[mid] + 1.5)
+    llm = model_budget_gib(model) if model else 0
     audio_phase = max(whisper, diar) if diar_mode == 'serial' else whisper + diar
     llm_serial = llm + (diar if diar_mode == 'resident' else 0)
     # On a diar job with no ASR role, with_asr may still overlap the resident LLM.
@@ -61,6 +64,8 @@ def recommendation(cfg, ram, catalog):
     diar = cfg['mode'] != 'client' and local_role(cfg, 'diar')
     models = [m for m in catalog if llm and m['id'] in cfg['selected_models']]
     active = set(cfg['quality_models'].values())
+    if cfg['memory_mode'] == 'parallel' and cfg.get('parallel_model'):
+        active = {cfg['parallel_model']}
     parts = []
     if asr:
         parts.append('Whisper Large v3 Turbo 8-Bit · 1,14 GiB RSS, 2,49 GiB Footprint' if cfg['asr_model']=='turbo-int8'

@@ -203,6 +203,24 @@ class Runtime:
                           token=os.environ.get(self.settings.remote_llm_token_env),
                           extra_headers={"X-Kienzledoku-Commander-Hop": "1"})
 
+    def mac_audio_fits(self, needed_mib):
+        # vm_stat reports reclaimable pages, not an exact allocation guarantee.
+        # Avoid relying on file cache when macOS already reports memory pressure.
+        import re
+        try:
+            pressure = subprocess.check_output(['/usr/sbin/sysctl','-n','kern.memorystatus_vm_pressure_level'], timeout=3, text=True)
+            if int(pressure.strip()) != 1:
+                return False
+            vm = subprocess.check_output(['/usr/bin/vm_stat'], timeout=3, text=True)
+            page = re.search(r'page size of (\d+) bytes', vm)
+            counts = dict(re.findall(r'^(Pages free|Pages inactive):\s+(\d+)', vm, re.M))
+            if page is None or len(counts) != 2:
+                return False
+            headroom = sum(int(count) for count in counts.values()) * int(page[1])
+            return headroom >= (needed_mib + 1024) * 1024**2
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return False
+
     def load_llm(self, quality):
         if self._shutdown.is_set():
             raise BackendFailure('Commander wird beendet.')

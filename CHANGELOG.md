@@ -1,5 +1,16 @@
 # Änderungsprotokoll
 
+## 1.9.2 — macOS, 06.12.2026
+
+- Record startet mit dem residenten Modell. Für „Neu zusammenfassen“ lassen sich installierte Modelle derselben Stufe einzeln wählen. Ältere Commander liefern weiterhin ihre Qualitätsstufen.
+- Beim Wechsel für eine Nachanalyse prüft der Commander nach dem Entladen des bisherigen LLM den gemeinsamen Arbeitsspeicher und den aktuellen Speicherdruck. Eine zweite Einstellung gibt Audio-Modelle bei jedem Wechsel gemäß Betriebsart frei.
+- Der Installer bietet Qwen4 35B-A3B UD-IQ4_XS ohne MTP an. Abgewählte GGUF-Dateien lassen sich einzeln markieren und nach erfolgreicher Installation mit ausdrücklicher Bestätigung entfernen.
+- Beide DMGs enthalten KienzleBench 1.4. Auf Wunsch entlädt der Commander pyannote für den Benchmark und stellt den Ausgangszustand am Sitzungsende oder bei Ablauf der Sitzung wieder her.
+
+## 1.9.1 — macOS, 06.12.2026
+
+- Der Commander-Installer schließt die Installation mit Bonsai 2 und Qwen4 ab. Beim Bereinigen bleiben die aktiven Modelllaufzeiten und die für Whisper benötigten VAD-Dateien erhalten.
+
 ## 1.9 — macOS
 
 - Record holt bei einem Aufruf aus T2med das native Fenster in den Vordergrund. Vor der Übernahme bestätigt der Anwender, dass er die aktuelle Dokumentation geprüft hat.

@@ -16,6 +16,8 @@ import signal
 import subprocess
 import time
 
+from kienzledoku_commander.config import MAC_LLAMA_PROFILES
+
 APP_IDS={'record':'de.kienzledoku.app','connect':'de.kienzledoku.connect'}
 VERSION_DIR=re.compile(r'\d+\.\d+(?:\.\d+)?-[0-9a-f]{8}')
 OWNER='.kienzledoku-install.json'
@@ -93,10 +95,15 @@ def preserve_unselected(support,home,server,client):
 
 CLIENT_FILES={'kienzleconnect','kienzledoku_window','kienzledoku_record_app',
               'kienzledoku_connect_app','libkienzledoku_product.dylib','release.json',
-              'assets','requirements-asr-client.txt','start_kienzledoku_asr.sh'}
-SERVER_FILES={'asr-venv','diar-venv','llama','local-ai-macos','kienzledoku_commander','asr-dependencies.json','diar-dependencies.json'}
+              'requirements-asr-client.txt','start_kienzledoku_asr.sh'}
+LLAMA_RUNTIMES = {'llama'} | {directory for directory, _ in MAC_LLAMA_PROFILES.values()}
+LLAMA_UNPACK_DIRS = {directory+'-unpack' for directory in LLAMA_RUNTIMES}
+RUNTIME_ARCHIVES = {runtime+suffix for runtime in LLAMA_RUNTIMES | {'python'}
+                    for suffix in ('.tar.gz', '.tar.gz.part')}
+SERVER_FILES={'asr-venv','diar-venv','local-ai-macos','kienzledoku_commander','asr-dependencies.json','diar-dependencies.json'} | LLAMA_RUNTIMES
 # The HTTP API imports FINALIZED_HEADER from commander_client as a shared protocol constant.
-SHARED_FILES={'runtime','venv','kienzledoku_document.py','kienzledoku_commander_client.py','prompt_documentation.txt','LICENSE','NOTICE',OWNER}
+SHARED_FILES={'runtime','venv','kienzledoku_document.py','kienzledoku_commander_client.py','prompt_documentation.txt','LICENSE','NOTICE',OWNER,
+              'assets','kienzledoku_vad.py','kienzledoku_vad_model.py'}
 
 
 def unused_component_files(root,roles):
@@ -116,7 +123,7 @@ def unused_component_files(root,roles):
             if not server:retired.append(path)
         elif name in CLIENT_FILES or re.fullmatch(r'kienzledoku(?:_[a-z0-9_]+)?\.py',name):
             if not client:retired.append(path)
-        elif name in ('__pycache__','commander-candidate.toml','llama-unpack') or name.endswith('-previous.app'):
+        elif name in LLAMA_UNPACK_DIRS or name in ('__pycache__','commander-candidate.toml') or name.endswith('-previous.app'):
             retired.append(path)
         else:
             raise ValueError('Unbekannter Inhalt im aktiven Programmstand; keine automatische Bereinigung.')
@@ -294,12 +301,10 @@ def complete_update(support,home,version,reader=processes,remove=shutil.rmtree,r
     downloads=support/'downloads'
     if downloads.exists():
         checked_directory(downloads)
-        for name in ('python.tar.gz','llama.tar.gz','python.tar.gz.part','llama.tar.gz.part'):
+        for name in RUNTIME_ARCHIVES:
             path=downloads/name
             if path.is_symlink():raise ValueError('Unsicheres Downloadarchiv.')
             path.unlink(missing_ok=True)
         if not any(downloads.iterdir()):downloads.rmdir()
-    unpacked=version/'llama-unpack'
-    if unpacked.exists():checked_directory(unpacked);remove(unpacked)
     if set(versions.iterdir())!=retained:raise RuntimeError('Unbenutzte Programmverzeichnisse sind noch vorhanden; Update nicht abgeschlossen.')
     return len(obsolete)

@@ -12,7 +12,7 @@ from .session_memory import SessionMemory
 
 from .errors import BackendFailure, Busy, Conflict, InvalidRequest
 
-VERSION = '1.9'
+VERSION = '1.9.2'
 
 
 def choices(settings, loaded=None):
@@ -23,7 +23,12 @@ def choices(settings, loaded=None):
         candidates += ['@'+mid if settings.quality_models else mid for mid in settings.profiles]
     else:
         candidates += ['@'+mid for mid in settings.benchmark_models]
-    paths=list(dict.fromkeys(settings.model(q).path for q in candidates))
+    parts = {}
+    for quality in candidates:
+        spec = settings.model(quality)
+        filenames = settings.benchmark_models.get(spec.model_id, {}).get('parts', ())
+        parts[spec.path] = [spec.path, *(str(Path(spec.path).parent/name) for name in filenames)]
+    paths = list(dict.fromkeys(path for group in parts.values() for path in group))
     try:
         present_by_path=json.loads(subprocess.check_output([sys.executable,'-I','-c',
             'import json,pathlib,sys;print(json.dumps({p:pathlib.Path(p).is_file() for p in json.loads(sys.argv[1])}))',
@@ -48,7 +53,7 @@ def choices(settings, loaded=None):
             parallel = getattr(settings, 'gpu_uuids', None) is not None or bool(minimum and settings.tier*1024 >= minimum)
         else:
             parallel = options.get('parallel_available', settings.persistent(quality))
-        present = present_by_path.get(spec.path)
+        present = all(present_by_path[path] for path in parts[spec.path]) if present_by_path else None
         match = re.search(r'(?:IQ|Q)\d[\w_-]*', Path(spec.path).stem, re.I)
         entry = dict(id=mid,model_id=spec.model_id,label=spec.label,gpu_layers=getattr(spec,'gpu_layers',None),
             aliases=[quality] if quality in settings.allowed else [],backend=identity[-1],
@@ -81,7 +86,9 @@ class BenchmarkMixin:
         self._benchmark = None
         self._last_benchmark_job = None
 
-    def benchmark_begin(self, model_id, mode, lease_seconds=120):
+    def benchmark_begin(self, model_id, mode, lease_seconds=120, unload_diarization=False):
+        if type(unload_diarization) is not bool or unload_diarization and self.settings.remote_diar_url:
+            raise InvalidRequest('Die temporäre Sprechertrennung muss lokal steuerbar sein.')
         if mode not in ('serial','parallel') or type(lease_seconds) is not int or not 15 <= lease_seconds <= 300:
             raise InvalidRequest('Ungültiger Benchmarkmodus oder Lease.')
         with self._condition:
@@ -98,6 +105,7 @@ class BenchmarkMixin:
             self._benchmark=dict(id=uuid.uuid4().hex,model_id=entry['id'] if entry else None,
                 quality=entry['_quality'] if entry else None,mode=mode,lease_seconds=lease_seconds,
                 expires=time.monotonic()+lease_seconds,state='active',restore=dict(self._baseline()),
+                unload_diarization=unload_diarization,
                 started=time.monotonic(),ending_at=None,seen=set(),error=None,model_changes=[])
             expected = self.settings.model(entry['_quality']).model_id if entry else None
             self._benchmark['sampler'] = SessionMemory(self, self._benchmark, expected)
@@ -149,6 +157,7 @@ class BenchmarkMixin:
         if b['state']!='active' and not self._active and not self._pending and not self._transition:
             if self._loaded==b['restore'] and not self._uncertain:
                 b['state']='completed';b['restored_at']=now
+                b['error']=None  # All workers have confirmed the restored state after any retry.
                 self._completed_sessions[b['id']] = self._benchmark_view(b)
                 if len(self._completed_sessions)>32:
                     self._completed_sessions.popitem(last=False)
@@ -157,11 +166,15 @@ class BenchmarkMixin:
                 b['error']='restoration_failed';b['state']='restoring'
 
     def _benchmark_view(self,b):
+        loaded = dict(self._loaded)
+        if b['unload_diarization'] and 'diar' in self._unconfirmed_workers:
+            loaded['diar'] = True  # Never acknowledge free VRAM after a lost park reply.
         return dict(id=b['id'],model_id=b['model_id'],mode=b['mode'],state=b['state'],
+            unload_diarization=b['unload_diarization'],
             lease_remaining_seconds=max(0,round(b['expires']-time.monotonic(),3)) if b['state']=='active' else 0,
             end_reason=b.get('end_reason'),restoration_error=b.get('error'),
             restoration_seconds=(round(b['restored_at']-b['ending_at'],4) if b.get('restored_at') and b.get('ending_at') else None),
-            memory_statistics=b['sampler'].view(), loaded=dict(self._loaded),settings_unchanged=True,
+            memory_statistics=b['sampler'].view(), loaded=loaded,settings_unchanged=True,
             diarization_mode=self.settings.diarization_mode,asr_on_demand=self.settings.asr_on_demand,
             cache=cache_metadata(self.settings),model_changes=list(b['model_changes']))
 
@@ -188,6 +201,8 @@ class BenchmarkMixin:
         if self.settings.diarization_mode=='resident':target['diar']='diar' in roles
         elif self.settings.diarization_mode=='with_asr':target['diar']=target['asr'] and 'diar' in roles
         elif self.settings.diarization_mode is None:target['diar']=b['restore']['diar'] and (b['mode']=='parallel' or target['asr'])
+        if b['unload_diarization']:
+            target['diar'] = False
         return self._runtime_target(target)
 
     def benchmark_job(self, session_id, request_id):

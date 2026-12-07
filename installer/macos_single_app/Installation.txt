@@ -1,4 +1,4 @@
-KienzleDoku 1.9 für macOS
+KienzleDoku 1.9.2 für macOS
 
 Client einrichten
 Ziehen Sie KienzleDoku.app aus dem DMG in „Programme“. Alternativ können Sie
@@ -28,6 +28,18 @@ und bei aktiviertem Zugriffsschutz den zugehörigen Commander-Zugang.
 Technische Einrichtungsprotokolle erscheinen bei erlaubtem Zugriff auf dem
 Schreibtisch. macOS kann die Freigabe beider Apps einzeln verlangen.
 
+Modellwahl und Nachanalyse
+Im Parallelbetrieb beginnt Record mit dem im Installer gewählten residenten
+Modell. Unter „Verarbeitung“ können Sie für „Neu zusammenfassen“ ein anderes
+installiertes Modell wählen. Der Commander prüft beim Wechsel, ob Whisper und
+Sprechertrennung im gemeinsamen Arbeitsspeicher bleiben können. Im Installer
+können Sie auch das Entladen bei jedem Modellwechsel für die Nachanalyse wählen.
+Die Einstellung „Immer geladen“ für die Sprechertrennung gilt dabei weiterhin.
+
+Im Server-Installer können Sie bereits vorhandene, abgewählte Modelldateien
+einzeln zum Entfernen markieren. Bestätigen Sie die Auswahl, wenn der Installer
+die geprüften Dateien nach erfolgreicher Einrichtung löschen soll.
+
 Testpatient und T2med
 „Testpatient öffnen“ in den Client-Einstellungen benötigt für Diktat und
 Dokumentation einen erreichbaren Commander. Eine T2med-Akte ist dafür nicht
@@ -48,8 +60,11 @@ zur Bestätigung an. Auf Wunsch entfernt sie auch Ihre Client-Einstellungen
 und Ihren gespeicherten Commander-Zugang. Der Commander, seine Modelle und
 Python bleiben erhalten. Den Commander können Sie im Server-Installer entfernen.
 
-KienzleBench 1.3 auf Intel und Apple Silicon
+KienzleBench 1.4 auf Intel und Apple Silicon
 Öffnen Sie in den Einstellungen der kopierten KienzleDoku.app „KienzleBench starten“.
 KienzleBench öffnet sich im Standardbrowser. Die Berichte liegen im Benutzerordner
 unter „Library/Application Support/Kienzledoku/KienzleBench“.
 Die separate .command-Datei im DMG ist weiterhin portabel verwendbar.
+Bei verbundenen Commandern mit dieser Unterstützung können Sie „pyannote für
+den Benchmark entladen“ auswählen. Nach Ende oder Ablauf der Sitzung stellt
+der Commander die vorherige Betriebsart wieder her.
