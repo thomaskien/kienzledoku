@@ -75,7 +75,7 @@ static BOOL AcceptsURL(NSURL *url) {
     if (self.logAttempted) return;
     self.logAttempted = YES;
     NSURL *desktop = [NSFileManager.defaultManager URLsForDirectory:NSDesktopDirectory inDomains:NSUserDomainMask].firstObject;
-    NSString *name = [NSString stringWithFormat:@"KienzleDoku-1.8.10-Einrichtung-%@.log", NSUUID.UUID.UUIDString];
+    NSString *name = [NSString stringWithFormat:@"KienzleDoku-1.9.2-Einrichtung-%@.log", NSUUID.UUID.UUIDString];
     NSURL *url = [desktop URLByAppendingPathComponent:name];
     if (!url) return;
     int fd = open(url.fileSystemRepresentation, O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC, 0600);
@@ -241,6 +241,11 @@ static BOOL AcceptsURL(NSURL *url) {
         return;
     }
     NSArray *links = [self.links copy]; [self.links removeAllObjects];
+    if (links.count) {
+        if (@available(macOS 14.0, *)) {
+            [NSApp yieldActivationToApplicationWithBundleIdentifier:@"de.kienzledoku.record.window"];
+        }
+    }
     for (NSURL *url in links) [self launchMode:@"--deep-link-stdin" link:url];
     if (self.requestedSettings) {
         self.requestedSettings = NO;

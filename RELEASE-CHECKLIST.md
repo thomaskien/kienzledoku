@@ -18,7 +18,7 @@ werden.
   Ausnahme: die ausdrücklich öffentlichen localhost-Zertifikate unter `tests/fixtures`.
 - [ ] Screenshots nochmals auf Patienten-, Praxis- und Zugangsdaten prüfen.
 - [ ] Prüfen, dass alle Versionsangaben in Python, Installer, nativem Fenster
-  und Dokumentation im Quellstand auf `1.8.10` stehen; historische Angaben bleiben erhalten.
+  und Dokumentation im Quellstand auf `1.9.2` stehen; historische Angaben bleiben erhalten.
 - [ ] Netzwerkfreie Tests ausführen.
 - [ ] Modellfreien Selbsttest des Local-AI-Installers ausführen.
 - [ ] Statischen Selbsttest des Ubuntu/NVIDIA-Installers ausführen.
@@ -110,8 +110,8 @@ reale Tokens dürfen nicht enthalten sein.
 
 ## Empfohlene Release-Angaben
 
-- Tag: `v1.8.10`
-- Titel: `KienzleDoku 1.8.10`
+- Tag: `v1.9.2`
+- Titel: `KienzleDoku 1.9.2`
 - Pakete: Ubuntu 24.04/26.04 x86_64, Windows x64 und macOS.
   Hardwareanforderungen und Modellprofile stehen in `docs/installation.md`.
 - Status: reguläres Release. Einschränkungen der Plattformprüfung in den Release Notes festhalten.

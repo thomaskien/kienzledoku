@@ -55,12 +55,12 @@ def _role(process, support):
         if parts[1:] == (venv, 'bin', 'python'):
             expected = process.executable + ' ' + str(version / 'local-ai-macos' / script)
             return role if process.command == expected else None
-    if parts[1:] == ('llama', 'llama-server'):
+    if len(parts) == 3 and parts[1] in ('llama', 'llama-prism', 'llama-qwen4') and parts[2] == 'llama-server':
         # The executable, local model root and Commander-only arguments must
         # all agree. Never terminate a different tool using this llama binary.
         prefix = process.executable + ' --model ' + str(support / 'models') + '/'
         if (process.command.startswith(prefix) and process.command.endswith(' --log-disable')
-                and re.search(r' --alias [a-z0-9_]+ --host (127\.0\.0\.1|localhost|::1) --port \d+ --parallel ', process.command)):
+                and re.search(r' --alias @?[a-z0-9_-]+ --host (127\.0\.0\.1|localhost|::1) --port \d+ --parallel ', process.command)):
             return 'llm'
     return None
 

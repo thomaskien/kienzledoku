@@ -1722,7 +1722,7 @@ def show_patient_conflict(active, new_patient=None, new_error='', no_browser=Fal
         if no_browser:
             print('ACHTUNG Gefahr der Patientenverwechslung!')
             return
-        process, _kind = open_ui_window(url, os.path.dirname(os.path.abspath(__file__)), foreground=foreground)
+        process, _kind = open_ui_window(url, os.path.dirname(os.path.abspath(__file__)), foreground=foreground or sys.platform == "darwin")
         while not completed.wait(.25):
             if process is not None and process.poll() is not None: break
     finally:
@@ -1746,7 +1746,7 @@ def open_ui_window(url, script_dir, *, foreground=False):
         helper = ""
 
     if helper and os.path.isfile(helper) and os.access(helper, os.X_OK):
-        command = [helper, '--url-stdin']
+        command = [helper, '--foreground-url-stdin' if foreground and sys.platform == 'darwin' else '--url-stdin']
         icon_path = os.path.join(script_dir, 'assets', 'kienzledoku-record.icns')
         if sys.platform == 'win32':
             if foreground:

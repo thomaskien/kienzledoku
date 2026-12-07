@@ -57,6 +57,7 @@ class Commander(BenchmarkMixin):
         self._uncertain = True
         self._unconfirmed_workers = set()
         self._return_after_llm = False
+        self._resume_asr = False
         self._awaiting_documentation = False
         self._retry_at = 0.0
         self._closing = False
@@ -90,7 +91,7 @@ class Commander(BenchmarkMixin):
         roles = set(self.settings.enabled_roles)
         # Strict serial mode: cold at startup, retain Whisper between audio
         # blocks, and leave it cold after another role has unloaded it.
-        asr = "asr" in roles and (not self.settings.asr_on_demand or bool(self._loaded["asr"]))
+        asr = "asr" in roles and (not self.settings.asr_on_demand or bool(self._loaded["asr"]) or self._resume_asr)
         if self.settings.memory_mode == "serial":
             return {"asr": asr,
                     "diar": False, "llm": None}
@@ -125,6 +126,14 @@ class Commander(BenchmarkMixin):
         benchmark = self._benchmark_target(job)
         if benchmark is not None:
             return benchmark
+        if self._mac_reanalysis(job):
+            desired = dict(self._loaded, llm=job.quality)
+            if not job.audio_fits:
+                desired['asr'] = False
+                desired['diar'] = self.settings.diarization_mode == 'resident'
+            if self.settings.diarization_mode == 'serial':
+                desired['diar'] = False
+            return self._runtime_target(desired)
         return self._runtime_target(self._diar_policy(self._desired_legacy(job), job.role))
 
     def _desired_legacy(self, job):
@@ -365,6 +374,8 @@ class Commander(BenchmarkMixin):
     def _publish(self, role, value):
         with self._condition:
             self._loaded[role] = value
+            if role == 'asr' and value:
+                self._resume_asr = False
             if self._benchmark:
                 self._benchmark['sampler'].wake.set()
             if role == "llm" and value is None:
@@ -379,6 +390,8 @@ class Commander(BenchmarkMixin):
         # persistent LLM may continue concurrently with already queued ASR.
         with self._condition:
             loaded = dict(self._loaded)
+            if self._mac_reanalysis(selected) and loaded['asr'] and not desired['asr']:
+                self._resume_asr = True
             llm_fault = self._llm_fault
         def measured(role, operation, callback):
             started = time.monotonic()
@@ -459,10 +472,36 @@ class Commander(BenchmarkMixin):
                     self._failed(selected, BackendFailure())
             self._condition.notify_all()
 
+    def _mac_reanalysis(self, job):
+        return (job is not None and job.role == 'llm' and job.payload.get('reanalysis')
+                and self.settings.platform == 'macos' and not self.settings.remote_llm_url
+                and self.settings.runtime_quality(job.quality) != self.settings.baseline_llm)
+
+    def _measure_mac_model(self, target, job):
+        self._perform_change(target, False, job)
+        mid = self.settings.model(job.quality).model_id
+        needed = self.settings.benchmark_models.get(mid, {}).get('ram_required_mib')
+        fits = bool(needed and self.runtime.mac_audio_fits(needed))
+        with self._condition:
+            job.audio_fits = fits
+
     def _start_change(self, desired, selected=None):
         if self._transition or time.monotonic() < self._retry_at:
             return False
         force = self._uncertain
+        if (self._mac_reanalysis(selected) and self.settings.reanalysis_unload == 'if_needed'
+                and selected.audio_fits is None and not force):
+            if any(j.role == 'llm' for j in self._active.values()):
+                return False
+            target = dict(self._loaded, llm=None)
+            self._planned = None
+            self._blocked = {'llm'}
+            self._phase = 'preparing_model'
+            self._transition = True
+            self._change_target = target
+            future = self._changes.submit(self._measure_mac_model, target, selected)
+            future.add_done_callback(lambda result: self._changed(target, selected, result))
+            return True
         managed = set(self.settings.enabled_roles)
         if self.settings.remote_llm_url:
             managed.discard("llm")

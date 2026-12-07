@@ -2,9 +2,9 @@
 
 [Zur Übersicht](../README.md) · [T2med einrichten](../README.md#t2med-einrichten-und-verwenden)
 
-KienzleDoku 1.8.10 umfasst den **Client** für die Aufnahme am Arbeitsplatz und den **Commander** für die KI-Verarbeitung. Mehrere Arbeitsplätze können denselben Commander im Praxisnetz verwenden. Für die Übergabe an eine echte Akte richten Sie T2med ein. Für ein Probediktat genügt **Testpatient öffnen** in den Record-Einstellungen.
+KienzleDoku 1.9.2 umfasst den **Client** für die Aufnahme am Arbeitsplatz und den **Commander** für die KI-Verarbeitung. Mehrere Arbeitsplätze können denselben Commander im Praxisnetz verwenden. Für die Übergabe an eine echte Akte richten Sie T2med ein. Für ein Probediktat genügt **Testpatient öffnen** in den Record-Einstellungen.
 
-[Installationspakete für alle Plattformen](https://github.com/thomaskien/kienzledoku/releases/tag/v1.8.10) · [SHA-256-Prüfsummen](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.10/SHA256SUMS)
+[Installationspakete für alle Plattformen](https://github.com/thomaskien/kienzledoku/releases/tag/v1.9.2) · [SHA-256-Prüfsummen](https://github.com/thomaskien/kienzledoku/releases/download/v1.9.2/SHA256SUMS)
 
 ## Hugging-Face-Token einrichten
 
@@ -51,8 +51,8 @@ freier Speicherplatz richten sich nach den gewählten Modellen.
 
 | Was soll dieser Mac tun? | Paket und Voraussetzungen |
 | --- | --- |
-| Gespräche aufnehmen und einen vorhandenen Commander verwenden | [Universal-Client](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.10/KienzleDoku-1.8.10-macOS-Universal-nur-Client.dmg) für Intel und Apple Silicon. Sie benötigen ein Mikrofon und die Adresse Ihres Commanders. |
-| Die KI-Modelle lokal ausführen | [Client und Commander](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.10/KienzleDoku-1.8.10-macOS-Apple-Silicon-mit-Serverkomponente.dmg) für Apple Silicon, macOS 14 oder neuer und mindestens 16 GB gemeinsamen Arbeitsspeicher. Größere Modelle benötigen mehr Speicher. Die Client-App ist ebenfalls enthalten. |
+| Gespräche aufnehmen und einen vorhandenen Commander verwenden | [Universal-Client](https://github.com/thomaskien/kienzledoku/releases/download/v1.9.2/KienzleDoku-1.9.2-macOS-Universal-nur-Client.dmg) für Intel und Apple Silicon. Sie benötigen ein Mikrofon und die Adresse Ihres Commanders. |
+| Die KI-Modelle lokal ausführen | [Client und Commander](https://github.com/thomaskien/kienzledoku/releases/download/v1.9.2/KienzleDoku-1.9.2-macOS-Apple-Silicon-mit-Serverkomponente.dmg) für Apple Silicon, macOS 14 oder neuer und mindestens 16 GB gemeinsamen Arbeitsspeicher. Größere Modelle benötigen mehr Speicher. Die Client-App ist ebenfalls enthalten. |
 
 ### Python 3.12 installieren
 
@@ -187,7 +187,7 @@ bleibt sie lokal. Der Zielrechner kann die Rolle „Nur Sprechertrennung“ oder
 „Dokumentation und Sprechertrennung“ übernehmen. ASR-Audio wird unverändert mit
 seinen Pausen weitergereicht; die lokale Diarisierung wird dafür nicht geladen.
 
-Im gemeinsamen Installer 1.8.10 stehen für 4 GB VRAM **Gemma 4 E2B QAT Q4_0** (8.192 Kontexttoken) und das bereits
+Im gemeinsamen Installer 1.9.2 stehen für 4 GB VRAM **Gemma 4 E2B QAT Q4_0** (8.192 Kontexttoken) und das bereits
 vorhandene **Qwen3.5 4B Q4** (32.768 Kontexttoken) zur Wahl. Dazu **Whisper Large v3
 Turbo · 8 Bit**, **verschärft seriell** und **serielle Sprechertrennung** wählen.
 Andere GPU-Nutzer benötigen ebenfalls Speicher; die gesamte Kartenkapazität ist

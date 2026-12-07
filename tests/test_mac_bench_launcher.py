@@ -18,7 +18,7 @@ class BenchLauncherTests(unittest.TestCase):
             contents = Path(tmp)/'Applications/KienzleDoku.app/Contents'
             helpers = contents/'Helpers'
             helpers.mkdir(parents=True)
-            shutil.copy2(root/'bundled/kienzlebench/Kienzlebench-1.3-macOS.command', helpers/'KienzleBench')
+            shutil.copy2(root/'bundled/kienzlebench/darwin/Kienzlebench-1.4-macOS.command', helpers/'KienzleBench')
             support = Path(tmp)/'User data'
             data = support/'KienzleBench'
             data.mkdir(parents=True)
@@ -32,7 +32,7 @@ class BenchLauncherTests(unittest.TestCase):
                     launcher.open()
                     proc = launcher.process
                     with urlopen(launcher.url+'api/state',timeout=3) as r:
-                        self.assertEqual(json.load(r)['version'], '1.3')
+                        self.assertEqual(json.load(r)['version'], '1.4')
                     launcher.open()
                     self.assertIs(launcher.process, proc)
                     self.assertEqual(browser.call_count, 2)

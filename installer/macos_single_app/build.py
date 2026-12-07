@@ -1,4 +1,4 @@
-"""Build both Finder disk images with one byte-identical Universal 1.8.10 client.
+"""Build both Finder disk images with one byte-identical Universal 1.9.2 client.
 
 Build environment: macOS, CPython 3.12, dmgbuild 2.0.0 and Pillow.
 Input: the pinned public external-Python client DMG plus two Intel wheels.
@@ -27,8 +27,8 @@ INTEL = {
 }
 APP = 'KienzleDoku.app'
 WIZARD = 'Commander installieren.app'
-CLIENT_DMG = 'KienzleDoku-1.8.10-macOS-Universal-nur-Client.dmg'
-SERVER_DMG = 'KienzleDoku-1.8.10-macOS-Apple-Silicon-mit-Serverkomponente.dmg'
+CLIENT_DMG = 'KienzleDoku-1.9.2-macOS-Universal-nur-Client.dmg'
+SERVER_DMG = 'KienzleDoku-1.9.2-macOS-Apple-Silicon-mit-Serverkomponente.dmg'
 
 
 def run(*args):
@@ -43,7 +43,7 @@ def sha(path):
 def plist(binary, identifier, name):
     return dict(CFBundleExecutable=binary, CFBundleIdentifier=identifier,
                 CFBundleDisplayName=name, CFBundleName=name, CFBundlePackageType='APPL',
-                CFBundleShortVersionString='1.8.10', CFBundleVersion='1.8.10', CFBundleIconFile='app.icns',
+                CFBundleShortVersionString='1.9.2', CFBundleVersion='1.9.2', CFBundleIconFile='app.icns',
                 NSHighResolutionCapable=True, LSMinimumSystemVersion='11.0',
                 NSDesktopFolderUsageDescription='KienzleDoku schreibt das technische Einrichtungsprotokoll auf Ihren Schreibtisch.',
                 NSLocalNetworkUsageDescription='KienzleDoku verbindet sich mit dem Commander und T2med im Praxisnetz.')
@@ -65,8 +65,13 @@ def assemble_client(base, directory, wheels):
         (payload/name).symlink_to(os.path.relpath(target/name, payload))
     archs = ['-arch','arm64','-arch','x86_64','-mmacosx-version-min=11.0','-fobjc-arc']
     window = contents/'Helpers/kienzledoku_window'
-    run('clang', *archs, '-framework', 'Cocoa', '-framework', 'WebKit', ROOT/'native/KienzledokuWindow.m', '-o', window)
-    run('codesign','--force','--sign','-',window)
+    window_info = directory/'record-window.plist'
+    window_info.write_bytes(plistlib.dumps(dict(CFBundleIdentifier='de.kienzledoku.record.window',
+        CFBundleName='KienzleDoku Record', CFBundleExecutable=window.name, CFBundleVersion='1.9.2')))
+    run('clang', *archs, '-framework', 'Cocoa', '-framework', 'WebKit',
+        '-Xlinker','-sectcreate','-Xlinker','__TEXT','-Xlinker','__info_plist','-Xlinker',window_info,
+        ROOT/'native/KienzledokuWindow.m', '-o', window)
+    run('codesign','--force','--sign','-','--identifier','de.kienzledoku.record.window',window)
     (payload/window.name).symlink_to(os.path.relpath(window,payload))
     wheelhouse = directory/'wheels'
     shutil.copytree(src/'wheelhouse',wheelhouse)

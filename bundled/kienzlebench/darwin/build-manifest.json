@@ -1,0 +1,13 @@
+{
+  "version": "1.4",
+  "go": "go version go1.24.13 darwin/arm64",
+  "files": [
+    {
+      "file": "Kienzlebench-1.4-macOS.command",
+      "os": "darwin",
+      "arch": "universal2",
+      "bytes": 20943840,
+      "sha256": "1811e144eeee2b4329a3624c8f3c37c0fe59c93431ac033938d7f36919aac79e"
+    }
+  ]
+}

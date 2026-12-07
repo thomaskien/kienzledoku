@@ -7,6 +7,10 @@ LLM_RSS = {
     'gemma-e2b-qat-q4': 2.76, 'gemma4-e4b-qat-q4': 5.32, 'gemma12-qat-q4': 7.58,
     'gemma12-q8': 12.83, 'gemma26-qat-q4': 14.26,
 }
+# M4 Metal smoke tests, one synthetic completion at the catalog context.
+# These have shorter prompts than the original GP60 measurements.
+SHORT_RUN_RSS = {'bonsai2-27b-ptq1': 6.15, 'qwen4-35b-iq3-xxs': 9.89, 'qwen4-35b-q4-k-m-mtp': 12.26}
+M4_PRESSURE_WARNING = {'qwen4-35b-iq3-xxs', 'qwen4-35b-q4-k-m-mtp'}
 # Lowest observed system headroom during the corresponding M4 singleton runs.
 M4_REMAINING = {'gemma12-q8': 2.74, 'gemma26-qat-q4': 2.55}
 # Large-v3: largest observed RSS. Turbo: larger of RSS and physical footprint.
@@ -21,6 +25,17 @@ def gib(value):
     return f'{value:.2f}'.rstrip('0').rstrip('.').replace('.', ',') + ' GiB'
 
 
+def model_budget_gib(model):
+    mid = model['id']
+    if mid in LLM_RSS:
+        return LLM_RSS[mid]
+    first = model['files'][0]['bytes'] / 2**30
+    if mid in SHORT_RUN_RSS:
+        return max(first, SHORT_RUN_RSS[mid] + 1.5)
+    # Unmeasured split GGUF with CPU-mapped embedding shard.
+    return first + 1.5
+
+
 def requirements(cfg, model):
     """Maximum over separate load phases; one LLM, regardless of installed count."""
     whisper = WHISPER[cfg['asr_model']] if local_role(cfg, 'asr') else 0
@@ -28,7 +43,7 @@ def requirements(cfg, model):
     diar_mode = cfg['diarization_mode']
     # Installed quality levels alternate. The catalog floor is for the whole Mac.
     floor = model['min_ram_gib'] if model else 0
-    llm = LLM_RSS[model['id']] if model else 0
+    llm = model_budget_gib(model) if model else 0
     audio_phase = max(whisper, diar) if diar_mode == 'serial' else whisper + diar
     llm_serial = llm + (diar if diar_mode == 'resident' else 0)
     # On a diar job with no ASR role, with_asr may still overlap the resident LLM.
@@ -49,6 +64,8 @@ def recommendation(cfg, ram, catalog):
     diar = cfg['mode'] != 'client' and local_role(cfg, 'diar')
     models = [m for m in catalog if llm and m['id'] in cfg['selected_models']]
     active = set(cfg['quality_models'].values())
+    if cfg['memory_mode'] == 'parallel' and cfg.get('parallel_model'):
+        active = {cfg['parallel_model']}
     parts = []
     if asr:
         parts.append('Whisper Large v3 Turbo 8-Bit · 1,14 GiB RSS, 2,49 GiB Footprint' if cfg['asr_model']=='turbo-int8'
@@ -70,6 +87,9 @@ def recommendation(cfg, ram, catalog):
         if mid=='27b-q4' and ram<=32 and asr and cfg['asr_model']=='large-v3':
             caution = True
             evidence = 'Mit Large v3 blieben im Paralleltest auf dem M4 mit 32 GiB nur 3,88 GiB frei.'
+        if mid in M4_PRESSURE_WARNING and ram <= 32:
+            caution = overlap
+            evidence = 'macOS meldete im M4-Einzeltest mit 32 GiB zeitweise erhöhten Speicherdruck.'
         if mid in M4_REMAINING and ram <= 32:
             caution = overlap
             evidence = f'Im Einzeltest auf dem M4 mit 32 GiB blieben {gib(M4_REMAINING[mid])} RAM frei.'

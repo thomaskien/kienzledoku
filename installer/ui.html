@@ -261,14 +261,14 @@
             <div class="switch-line"><div><strong>Speichernutzung</strong><small>Seriell spart Arbeitsspeicher; parallel beschleunigt Wechsel bei genügend RAM.</small></div><div class="radio-row"><label><input type="radio" name="memory_mode" value="serial"> Seriell</label><label><input type="radio" name="memory_mode" value="parallel"> Parallel</label></div></div>
           </div>
         </div>
-        <div class="panel hidden" id="windows-model-options">
+        <div class="panel hidden" id="model-options">
           <label class="field"><span>Standardstufe für neue Aufnahmen</span><select id="default_model"></select></label>
-          <label class="field" id="reanalysis-policy"><span>Audio-Modelle beim Modellwechsel für eine Nachanalyse</span><select id="reanalysis_unload"><option value="if_needed">Bei knappem Grafikspeicher entladen</option><option value="always">Bei jedem Wechsel gemäß Betriebsart entladen</option></select><small>Die automatische Prüfung berücksichtigt die freie Kapazität der LLM-Grafikkarte und 1.024 MiB Reserve.</small></label>
+          <label class="field" id="reanalysis-policy"><span>Audio-Modelle beim Modellwechsel für eine Nachanalyse</span><select id="reanalysis_unload"><option value="if_needed">Bei knappem Arbeitsspeicher entladen</option><option value="always">Bei jedem Wechsel gemäß Betriebsart entladen</option></select><small>Die automatische Prüfung berücksichtigt den freien und inaktiven gemeinsamen Arbeitsspeicher des Mac und 1.024 MiB Reserve.</small></label>
           <label class="field" id="parallel-model-field"><span>Parallel vorgehaltenes LLM</span><select id="parallel_model"></select><small>Dieses Modell bleibt geladen. Andere installierte Modelle werden bei Bedarf seriell verwendet.</small></label>
         </div>
-        <div class="notice hidden" id="inventory-unavailable">Der Bestand in WSL konnte nicht gelesen werden. Vorhandene Modelle werden beibehalten.</div>
-        <div class="panel hidden" id="windows-model-cleanup">
-          <h2>Abgewählte Modelle aus WSL entfernen</h2>
+        <div class="notice hidden" id="inventory-unavailable">Der Bestand konnte nicht gelesen werden. Vorhandene Modelle werden beibehalten.</div>
+        <div class="panel hidden" id="model-cleanup">
+          <h2>Abgewählte Modelle entfernen</h2>
           <div id="cleanup-choices"></div>
           <label class="check-line hidden" id="cleanup-confirm-row"><input type="checkbox" id="cleanup_confirmed"><span>Die markierten Modelldateien nach erfolgreicher Installation endgültig entfernen.</span></label>
         </div>
@@ -494,6 +494,11 @@
     config.server_role = selected('server_role') || config.server_role;
     config.connection_mode = selected('connection_mode') || config.connection_mode;
     config.network = selected('network') || config.network;
+    if (bootstrap.mac_memory) {
+      for (const id of ['default_model','parallel_model','reanalysis_unload']) config[id] = $('#'+id).value;
+      config.cleanup_models = $$('#cleanup-choices input:checked').map(input => input.value);
+      config.cleanup_confirmed = $('#cleanup_confirmed').checked;
+    }
     config.memory_mode = selected('memory_mode') || config.memory_mode;
     config.asr_model = $('#asr_model').value;
     config.diarization_mode = $('#diarization_mode').value || config.diarization_mode;
@@ -567,16 +572,16 @@
     show('#local-model-area', localLLM());
     show('#speech-options', includesServer() && config.server_role !== 'llm');
     const windows = bootstrap.platform === 'windows';
-    if (windows) renderWindowsCleanup();
-    show('#inventory-unavailable', windows && includesServer() && bootstrap.model_inventory_unavailable);
-    show('#reanalysis-policy', windows && localLLM() && windowsGpuRoles().length > 1);
     const localDiar = windows && windowsGpuRoles().includes('diar');
     show('#hf-token-field', windows ? localDiar : config.diarization);
     show('#diar-token-notice', localDiar && !config.hf_token.trim());
     show('#remote-diar-panel', includesServer() && config.server_role !== 'llm' && config.diarization);
     show('#asr-model-field', includesServer() && ['full','asr'].includes(config.server_role));
     show('#asr-demand-row', config.memory_mode === 'serial' && ['full','asr'].includes(config.server_role));
-    show('#windows-model-options', bootstrap.platform === 'windows' && localLLM());
+    show('#model-options', (bootstrap.mac_memory || bootstrap.platform === 'windows') && localLLM());
+    show('#reanalysis-policy', localLLM() && (windows ? windowsGpuRoles().length > 1 : bootstrap.mac_memory && config.server_role !== 'llm'));
+    show('#inventory-unavailable', (windows || bootstrap.mac_memory) && includesServer() && bootstrap.model_inventory_unavailable);
+    if (bootstrap.mac_memory || bootstrap.platform === 'windows') renderModelCleanup();
     show('#windows-advanced', bootstrap.platform === 'windows' && includesServer());
     show('#parallel-model-field', config.memory_mode === 'parallel');
     show('#diarization-mode-field', config.diarization && config.server_role !== 'llm' && !config.remote_diar_url);
@@ -599,7 +604,7 @@
     show('#mac-memory-plan', visible);
     if (!visible) return;
     const selection = {};
-    for (const key of ['mode','server_role','selected_models','quality_models','memory_mode','asr_model','diarization','diarization_mode']) {
+    for (const key of ['mode','server_role','selected_models','quality_models','parallel_model','memory_mode','asr_model','diarization','diarization_mode']) {
       selection[key] = config[key];
     }
     selection.remote_llm_url = Boolean(config.remote_llm_url.trim());
@@ -640,10 +645,11 @@
       const meta = document.createElement('span'); meta.className = 'model-meta';
       meta.textContent = model.supported ? modelSize(model.bytes) + ' · mindestens ' + model.min_ram_gib + ' GB RAM' : (model.reason || 'Für diese Hardware nicht geeignet');
       if (bootstrap.platform === 'windows') meta.textContent = windowsModelSize(model)+' · '+model.context.toLocaleString('de-DE')+' Token Kontext';
-      if (bootstrap.mac_memory) {
+      if (bootstrap.mac_memory && model.measured_rss_gib != null) {
         const rss = model.measured_rss_gib.toLocaleString('de-DE');
-        meta.textContent += ' · M4-Messung: ' + rss + ' GiB Prozess-RSS bei 32k Kontext';
-        if (model.context !== 32768) meta.textContent += ' (Installer: ' + model.context.toLocaleString('de-DE') + ' Token)';
+        const context = model.short_measurement ? model.context.toLocaleString('de-DE') : '32.768';
+        meta.textContent += (model.short_measurement ? ' · M4-Kurztest: ' : ' · M4-Messung: ') + rss + ' GiB Prozess-RSS bei ' + context + ' Token Kontext';
+        if (!model.short_measurement && model.context !== 32768) meta.textContent += ' (Installer: ' + model.context.toLocaleString('de-DE') + ' Token)';
       }
       description.append(title, meta);
       if (bootstrap.mac_memory && model.test_note) {
@@ -673,14 +679,16 @@
       else delete config.quality_models[quality];
       select.disabled=eligible.length < 2;
     }
-    if (bootstrap.platform === 'windows') { renderWindowsModelOptions(); renderGpuEstimate(); renderWindowsCleanup(); }
+    if (bootstrap.mac_memory || bootstrap.platform === 'windows') renderModelOptions();
+    if (bootstrap.platform === 'windows') renderGpuEstimate();
+    if (bootstrap.mac_memory || bootstrap.platform === 'windows') renderModelCleanup();
   }
 
-  function renderWindowsCleanup() {
+  function renderModelCleanup() {
     const choices = $('#cleanup-choices');
     const candidates = includesServer() ? bootstrap.models.filter(model => model.installed_bytes > 0 &&
       !(localLLM() && config.selected_models.includes(model.id))) : [];
-    show('#windows-model-cleanup', candidates.length > 0);
+    show('#model-cleanup', candidates.length > 0);
     const selection = JSON.stringify([config.mode, config.server_role, localLLM(), config.selected_models, candidates.map(model => model.id)]);
     if (choices.dataset.selection === selection) return;
     choices.dataset.selection = selection;
@@ -706,12 +714,15 @@
     }
   }
 
-  function renderWindowsModelOptions() {
+  function renderModelOptions() {
     for (const id of ['default_model','parallel_model']) {
       const select=$('#'+id); const previous=config[id]; select.replaceChildren();
-      const eligible=bootstrap.models.filter(m=>config.selected_models.includes(m.id) && (id==='parallel_model' ? m.parallel_supported : Object.values(config.quality_models).includes(m.id)));
+      const eligible=bootstrap.models.filter(m=>config.selected_models.includes(m.id) && (id==='parallel_model' ? (bootstrap.mac_memory ? m.supported : m.parallel_supported) : Object.values(config.quality_models).includes(m.id)));
       for (const model of eligible) { const option=document.createElement('option'); option.value=model.id; option.textContent=(id==='default_model' ? ({basis:'Basis',gruendlich:'Gründlich',sehr_gruendlich:'Sehr gründlich'}[model.quality])+' — ' : '')+model.label; select.append(option); }
-      select.value=eligible.some(m=>m.id===previous) ? previous : eligible[0]?.id || '';
+      const savedGradeModel = ['basis','gruendlich','sehr_gruendlich'].map(grade => config.quality_models[grade]).find(Boolean);
+      const preferred = id === 'parallel_model' ? config.default_model : savedGradeModel;
+      const fallback = bootstrap.mac_memory && eligible.some(m => m.id === preferred) ? preferred : eligible[0]?.id;
+      select.value = eligible.some(m => m.id === previous) ? previous : fallback || '';
       config[id]=select.value; select.disabled=eligible.length<2;
     }
   }
@@ -749,7 +760,7 @@
 
   function readInitialValues() {
     setRadio('mode', config.mode); setRadio('server_role', config.server_role); setRadio('connection_mode', config.connection_mode); setRadio('network', config.network); setRadio('memory_mode', config.memory_mode);
-    if (bootstrap.platform === 'windows') $('#reanalysis_unload').value = config.reanalysis_unload;
+    if (bootstrap.mac_memory || bootstrap.platform === 'windows') $('#reanalysis_unload').value = config.reanalysis_unload || 'if_needed';
     $('#asr_model').value = config.asr_model || 'large-v3';
     $('#diarization_mode').value = config.diarization_mode || (config.memory_mode === 'parallel' ? 'resident' : 'serial');
     for (const id of ['t2med_url','commander_url','commander_token','listen_host','server_token','remote_llm_url','remote_llm_token','remote_diar_url','remote_diar_token','hf_token','prompt']) $('#' + id).value = config[id] || '';
@@ -982,11 +993,12 @@
       }
     });
     $('#remote_diar_url').addEventListener('input', () => { if (bootstrap.mac_memory) refreshMacMemory(); });
+    $('#cleanup_confirmed').addEventListener('change', () => { syncConfig(); validated = false; });
     $('#generate-token').addEventListener('click', async () => {
       try { const result = await api('/api/token', { method: 'POST', body: {} }); config.server_token = result.token; $('#server_token').value = result.token; validated = false; }
       catch (error) { setText('#footer-status', error.message); }
     });
-    $$('#quality-basis,#quality-gruendlich,#quality-sehr_gruendlich').forEach(select=>select.addEventListener('change',()=>{syncConfig();if(bootstrap.platform==='windows')renderWindowsModelOptions();}));
+    $$('#quality-basis,#quality-gruendlich,#quality-sehr_gruendlich').forEach(select=>select.addEventListener('change',()=>{syncConfig();if(bootstrap.mac_memory || bootstrap.platform==='windows')renderModelOptions();}));
     $('#remote_diar_url').addEventListener('input',()=>{$('#remote_diar_token').value='';});
     $('#remote_llm_url').addEventListener('input',()=>{$('#remote_llm_token').value='';});
     $('#commander_url').addEventListener('input',()=>{$('#commander_token').value='';});
@@ -1034,6 +1046,9 @@
         setText('#uninstall-title','Commander deinstallieren');
       }
       if (bootstrap.platform === 'windows') {
+        setText('#reanalysis_unload option[value=if_needed]', 'Bei knappem Grafikspeicher entladen');
+        setText('#reanalysis-policy small', 'Die automatische Prüfung berücksichtigt die freie Kapazität der LLM-Grafikkarte und 1.024 MiB Reserve.');
+        setText('#model-cleanup h2', 'Abgewählte Modelle aus WSL entfernen');
         // One shared wizard; adapt platform wording and Windows-specific engine options.
         const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
         const nodes=[]; while(walker.nextNode()) nodes.push(walker.currentNode);

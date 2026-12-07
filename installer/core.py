@@ -1,6 +1,7 @@
 """Shared installation plan and macOS installation engine. No patient data."""
 from __future__ import annotations
 import hashlib
+import math
 import json
 import os
 from pathlib import Path
@@ -27,9 +28,10 @@ from kienzledoku_document import DEFAULT_DOCUMENT_FIELDS, DOCUMENT_FIELDS, DOCUM
 from kienzledoku_product_key import production_build
 from kienzledoku_config import DEFAULT_COMMANDER_URL
 
-from installer import mac_memory
+from installer import mac_memory, mac_model_cleanup
+from kienzledoku_commander.config import MAC_LLAMA_PROFILES
 
-VERSION = '1.8.10'
+VERSION = '1.9.2'
 SEPARATE_CLIENT = (ROOT.parent / 'commander-installer').is_file()
 from installer.options import SERVER_ROLES, ASR_MODELS, roles, local_role
 GRADES = ('basis', 'gruendlich', 'sehr_gruendlich')
@@ -99,13 +101,14 @@ def defaults(hw=None, support=None):
                network='local', listen_host='0.0.0.0', auth_enabled=False, server_token='',
                remote_llm_url='', remote_llm_token='', remote_diar_url='', remote_diar_token='', asr_model='large-v3', selected_models=chosen,
                quality_models={m['quality']: m['id'] for m in CATALOG if m['id'] in chosen},
+               reanalysis_unload='if_needed', default_model='', parallel_model='', cleanup_models=[], cleanup_confirmed=False,
                memory_mode='serial', diarization_mode='serial', asr_on_demand=True, diarization=True, hf_token='',
                fields=list(DEFAULT_DOCUMENT_FIELDS), prompt=(ROOT/'prompt_documentation.txt').read_text())
     saved = support / 'installer.json'
     if saved.is_file():
         try:
             previous = json.loads(saved.read_text())
-            cfg.update({k:v for k,v in previous.items() if k in cfg and k not in SECRET_FIELDS})
+            cfg.update({k:v for k,v in previous.items() if k in cfg and k not in (*SECRET_FIELDS, 'cleanup_models', 'cleanup_confirmed')})
             # Keep the user's remaining choices when a model leaves the catalog.
             catalog_ids = {model['id'] for model in CATALOG}
             if isinstance(cfg['selected_models'], list):
@@ -137,13 +140,20 @@ def defaults(hw=None, support=None):
 
 def bootstrap(hw=None, support=None):
     hw = hw or hardware()
+    unavailable = False
+    try:
+        sizes = mac_model_cleanup.candidates((support or support_dir())/'models', CATALOG, [])
+    except OSError:
+        sizes, unavailable = {}, True
     models = []
     for model in CATALOG:
-        entry = dict(model, measured_rss_gib=mac_memory.LLM_RSS[model['id']])
+        mid = model['id']
+        entry = dict(model, installed_bytes=sizes.get(mid, 0), measured_rss_gib=mac_memory.LLM_RSS.get(mid, mac_memory.SHORT_RUN_RSS.get(mid)),
+                     short_measurement=mid in mac_memory.SHORT_RUN_RSS)
         entry['supported'] = bool(hw['server_supported'] and hw['ram_gib'] >= model['min_ram_gib'])
         entry['reason'] = '' if entry['supported'] else 'Für lokalen Betrieb mindestens %s GB gemeinsamer Arbeitsspeicher erforderlich.' % model['min_ram_gib']
         models.append(entry)
-    return dict(version=VERSION, hardware=hw, mac_memory=True, models=models,separate_client=SEPARATE_CLIENT,production_key=production_build(ROOT),
+    return dict(version=VERSION, hardware=hw, mac_memory=True, model_inventory_unavailable=unavailable, models=models,separate_client=SEPARATE_CLIENT,production_key=production_build(ROOT),
                 fields=[dict(id=f,label=DOCUMENT_LABELS[f],default=f in DEFAULT_DOCUMENT_FIELDS) for f in DOCUMENT_FIELDS],
                 defaults=defaults(hw,support), default_prompt=(ROOT/'prompt_documentation.txt').read_text(), docs_url=DOCS_URL)
 
@@ -194,14 +204,28 @@ def validate(cfg, hw=None):
         if cfg['auth_enabled'] and not cfg['server_token']:
             # Empty means keep an existing token; confirmed during install.
             pass
+    remove = cfg['cleanup_models']
+    if (type(cfg['cleanup_confirmed']) is not bool or not isinstance(remove,list)
+            or any(not isinstance(mid,str) or mid not in models for mid in remove)
+            or len(set(remove)) != len(remove) or bool(remove) != cfg['cleanup_confirmed']
+            or remove and (not server or local_llm and set(remove).intersection(cfg['selected_models']))):
+        raise ValueError('Das Entfernen abgewählter Modelldateien muss ausdrücklich bestätigt werden.')
+    if cfg['reanalysis_unload'] not in ('if_needed','always'):
+        raise ValueError('Ungültige Speicherstrategie für Nachanalysen.')
     if local_llm:
+        if cfg['default_model'] and cfg['default_model'] not in cfg['quality_models'].values():
+            raise ValueError('Ein aktives Standardmodell auswählen.')
+        if cfg['memory_mode']=='parallel' and cfg['parallel_model'] and cfg['parallel_model'] not in cfg['selected_models']:
+            raise ValueError('Ein installiertes residentes Modell auswählen.')
         if not cfg['selected_models'] or not cfg['quality_models']: raise ValueError('Mindestens ein Modell und eine aktive Verarbeitungsstufe auswählen.')
         for mid in cfg['selected_models']:
             if hw['ram_gib']<models[mid]['min_ram_gib']: raise ValueError(models[mid]['label']+': zu wenig gemeinsamer Arbeitsspeicher.')
         for grade,mid in cfg['quality_models'].items():
             if mid not in cfg['selected_models'] or models[mid]['quality']!=grade: raise ValueError('Jede Stufe benötigt ein installiertes Modell dieser Stufe.')
+        for mid in set(cfg['quality_models'].values()) | ({cfg['parallel_model']} if cfg['memory_mode']=='parallel' and cfg['parallel_model'] else set()):
             serial, parallel = mac_memory.requirements(cfg, models[mid])
-            required = parallel if cfg['memory_mode']=='parallel' else serial
+            resident = cfg['memory_mode']=='parallel' and (not cfg['parallel_model'] or mid==cfg['parallel_model'])
+            required = parallel if resident else serial
             if hw['ram_gib'] < required:
                 raise ValueError(f"{models[mid]['label']} benötigt für die gewählte Betriebsart voraussichtlich {mac_memory.gib(required)}. Bitte Modellbetrieb und Sprechertrennung seriell wählen oder ein kleineres Modell verwenden.")
     return cfg
@@ -231,6 +255,9 @@ def plan(cfg,hw=None):
         memory = mac_memory.recommendation(cfg, (hw or hardware())['ram_gib'], CATALOG)
         lines.append(memory['heading'])
         lines.extend(memory['lines'][:1])
+    if cfg['cleanup_models']:
+        labels = {m['id']: m['label'] for m in CATALOG}
+        lines.append('Nach erfolgreicher Installation endgültig entfernen: ' + ', '.join(labels[mid] for mid in cfg['cleanup_models']))
     return dict(summary=lines,download_bytes=sum(m['bytes'] for m in CATALOG if llm and m['id'] in cfg['selected_models']))
 
 
@@ -276,6 +303,10 @@ def download(url,destination,expected,progress=lambda text:None,cancel=None):
     return destination
 
 
+def model_files(model):
+    return model.get('files', [model])
+
+
 def extract_archive(archive,directory):
     directory=Path(directory); directory.mkdir(parents=True,exist_ok=True)
     with tarfile.open(archive) as tar:
@@ -299,13 +330,18 @@ def commander_toml(cfg,version_root,support):
     q=lambda s:json.dumps(str(s),ensure_ascii=False)
     enabled=roles(cfg)
     memory=hardware()['ram_gib']; tier=24 if memory>=32 else (16 if memory>=24 else 8)
+    local_llm = local_role(cfg,'llm')
+    default_grade = next((g for g in GRADES if cfg['quality_models'].get(g) == cfg.get('default_model') and g in cfg['quality_models']),
+                         next((g for g in GRADES if g in cfg['quality_models']), 'auto'))
+    resident = cfg.get('parallel_model') or cfg['quality_models'].get(default_grade, '')
     data=['[server]','host = '+q('127.0.0.1' if cfg['network']=='local' else cfg['listen_host']),'port = 8185',
           'auth_enabled = '+str(cfg['auth_enabled']).lower(),'token_env = "KIENZLEDOKU_COMMANDER_TOKEN"',
           '', '[gpu]', 'vram_gib = '+str(tier), '', '[policy]', 'memory_mode = '+q(cfg['memory_mode']),
-          'diarization_mode = '+q(cfg['diarization_mode']),
+          'diarization_mode = '+q(cfg['diarization_mode']), 'reanalysis_unload = '+q(cfg['reanalysis_unload']),
+          'resident_model = '+q(resident if local_llm and cfg['memory_mode']=='parallel' else ''),
           'asr_on_demand = '+str(cfg['asr_on_demand']).lower(),'enabled_roles = '+json.dumps(enabled),
           'enabled_fields = '+json.dumps(cfg['fields']),
-          'default_quality = '+q(next((g for g in GRADES if g in cfg['quality_models']), 'auto') if local_role(cfg,'llm') else 'auto'),
+          'default_quality = '+q(default_grade if local_llm else 'auto'),
           'load_timeout = 600', 'backend_timeout = 7200', 'queue_timeout = 3600',
           '', '[backends]', 'platform = "macos"', 'prompt_path = '+q(support/'commander/prompt.txt'),
           'control_dir = '+q(support/'commander/run'), 'llama_binary = '+q(version_root/'llama/llama-server'),
@@ -326,7 +362,11 @@ def commander_toml(cfg,version_root,support):
             _, parallel = mac_memory.requirements(cfg, m)
             data += ['', '[benchmark_models.'+q(mid)+']', 'path = '+q(support/'models'/mid/m['filename']),
                      'label = '+q(m['label']), 'context = '+str(m['context']), 'slots = 1', 'kv = "q8_0"',
-                     'parallel_available = '+str(memory >= parallel).lower()]
+                     'parallel_available = '+str(memory >= parallel).lower(), 'grade = '+q(m['quality']),
+                     'ram_required_mib = '+str(math.ceil(mac_memory.model_budget_gib(m)*1024)),
+                     'parts = '+json.dumps([part['filename'] for part in model_files(m)])]
+            if 'quantization' in m:
+                data.append('quantization = '+q(m['quantization']))
     return '\n'.join(data)+'\n'
 
 
@@ -466,9 +506,11 @@ class Installer:
             existing=0
             if llm:
                 for m in CATALOG:
-                    path=self.support/'models'/m['id']/m['filename']
-                    if m['id'] in cfg['selected_models'] and path.is_file() and path.stat().st_size==m['bytes']:
-                        existing+=m['bytes']
+                    if m['id'] in cfg['selected_models']:
+                        for part in model_files(m):
+                            path = self.support/'models'/m['id']/part['filename']
+                            if path.is_file() and path.stat().st_size == part['bytes']:
+                                existing += part['bytes']
             if shutil.disk_usage(self.support).free<max(2*2**30,size-existing): raise ValueError('Für die gewählten Komponenten ist nicht genug freier Speicherplatz vorhanden.')
             version=self.support/'versions'/(VERSION+'-'+secrets.token_hex(4)); version.mkdir(parents=True)
             from installer.update_macos import mark_version
@@ -503,15 +545,20 @@ class Installer:
                 self.run([runtime,version/'kienzledoku_vad.py'])
             if llm:
                 self.report('Metal-Laufzeit bereitstellen',18)
-                info=LOCKS['llama_'+self.hw['arch']]; archive=self.support/'downloads/llama.tar.gz'
-                download(info['url'],archive,info['sha256'],self.report,self.cancel)
-                extract_archive(archive,version/'llama-unpack')
-                executable=next((version/'llama-unpack').rglob('llama-server'))
-                shutil.copytree(executable.parent,version/'llama',symlinks=True)
+                directories = {MAC_LLAMA_PROFILES.get(mid, ('llama', False))[0] for mid in cfg['selected_models']}
+                for directory in sorted(directories):
+                    info = LOCKS[directory+'_'+self.hw['arch']]
+                    archive = self.support/'downloads'/(directory+'.tar.gz')
+                    download(info['url'],archive,info['sha256'],self.report,self.cancel)
+                    unpack = version/(directory+'-unpack')
+                    extract_archive(archive,unpack)
+                    executable, = unpack.rglob('llama-server')
+                    shutil.copytree(executable.parent,version/directory,symlinks=True)
                 for m in CATALOG:
                     if m['id'] in cfg['selected_models']:
                         self.report('Modell installieren: '+m['label'],25)
-                        download(m['url'],self.support/'models'/m['id']/m['filename'],m['sha256'],self.report,self.cancel)
+                        for part in model_files(m):
+                            download(part['url'],self.support/'models'/m['id']/part['filename'],part['sha256'],self.report,self.cancel)
             if asr:
                 self.report('Whisper-Laufzeit einrichten',45)
                 self.run([python,'-m','venv',version/'asr-venv'])
@@ -539,6 +586,9 @@ class Installer:
             from installer.update_macos import complete_update
             complete_update(self.support,Path.home(),version,preserved=getattr(self,'_preserved_versions',{}),
                             keep_legacy_client=SEPARATE_CLIENT, expected_roles=(('record','connect') if client and not SEPARATE_CLIENT else ())+ (('commander',) if server else ()))
+            if cfg['cleanup_models'] and cfg['cleanup_confirmed']:
+                self.report('Bestätigte abgewählte Modelldateien prüfen und entfernen',98)
+                mac_model_cleanup.remove_models(self.support/'models', CATALOG, cfg['selected_models'] if llm else [], cfg['cleanup_models'])
             self.report('Installation abgeschlossen',100)
             server_host='127.0.0.1'
             if cfg['network']=='lan':
@@ -625,7 +675,7 @@ class Installer:
                 # Installation credential only: separate private file, never
                 # in installer.json, Commander settings, plist or logs.
                 replace(self.support/'huggingface.token',cfg['hf_token'])
-            replace(self.support/'installer.json',json.dumps({k:v for k,v in cfg.items() if k not in SECRET_FIELDS},ensure_ascii=False,indent=2))
+            replace(self.support/'installer.json',json.dumps({k:v for k,v in cfg.items() if k not in (*SECRET_FIELDS, 'cleanup_models', 'cleanup_confirmed')},ensure_ascii=False,indent=2))
         except Exception:
             if activated:self._stop_commander(domain,label)
             for path,previous in reversed(changed):

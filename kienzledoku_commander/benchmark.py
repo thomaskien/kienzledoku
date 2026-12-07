@@ -23,7 +23,12 @@ def choices(settings, loaded=None):
         candidates += ['@'+mid if settings.quality_models else mid for mid in settings.profiles]
     else:
         candidates += ['@'+mid for mid in settings.benchmark_models]
-    paths=list(dict.fromkeys(settings.model(q).path for q in candidates))
+    parts = {}
+    for quality in candidates:
+        spec = settings.model(quality)
+        filenames = settings.benchmark_models.get(spec.model_id, {}).get('parts', ())
+        parts[spec.path] = [spec.path, *(str(Path(spec.path).parent/name) for name in filenames)]
+    paths = list(dict.fromkeys(path for group in parts.values() for path in group))
     try:
         present_by_path=json.loads(subprocess.check_output([sys.executable,'-I','-c',
             'import json,pathlib,sys;print(json.dumps({p:pathlib.Path(p).is_file() for p in json.loads(sys.argv[1])}))',
@@ -48,7 +53,7 @@ def choices(settings, loaded=None):
             parallel = getattr(settings, 'gpu_uuids', None) is not None or bool(minimum and settings.tier*1024 >= minimum)
         else:
             parallel = options.get('parallel_available', settings.persistent(quality))
-        present = present_by_path.get(spec.path)
+        present = all(present_by_path[path] for path in parts[spec.path]) if present_by_path else None
         match = re.search(r'(?:IQ|Q)\d[\w_-]*', Path(spec.path).stem, re.I)
         entry = dict(id=mid,model_id=spec.model_id,label=spec.label,gpu_layers=getattr(spec,'gpu_layers',None),
             aliases=[quality] if quality in settings.allowed else [],backend=identity[-1],

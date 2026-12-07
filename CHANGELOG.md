@@ -1,5 +1,22 @@
 # Änderungsprotokoll
 
+## 1.9.2 — Linux, Windows und macOS, 07.12.2026
+
+- **Modellauswahl in Record.** Jede neue Aufnahme beginnt mit dem residenten Modell. Im Feld „Verarbeitung“ stehen Qualitätsstufe und Modellname. Mit „Neu zusammenfassen“ lässt sich dasselbe Transkript auch mit mehreren Modellen derselben Stufe auswerten.
+- **Speicher beim Modellwechsel.** Bei einer Nachanalyse prüft der Commander nach dem Entladen des bisherigen LLM, ob das angeforderte Modell neben den Audio-Modellen Platz hat. Linux und Windows berücksichtigen den freien Speicher der Ziel-GPU, der Mac den gemeinsamen Arbeitsspeicher und den Speicherdruck. Im Installer lässt sich alternativ die Freigabe bei jedem Modellwechsel wählen. Die konfigurierte Ladestrategie für Whisper und pyannote gilt dabei weiterhin.
+- **Neue Modellvariante.** Unter „Sehr gründlich“ steht Qwen4 35B-A3B UD-IQ4_XS ohne MTP zur Wahl. Für UD-Q4_K_M mit MTP empfehlen die NVIDIA-Installer mehr als 24 GB Grafikspeicher.
+- **Modelle aufräumen.** Bei einer erneuten Installation lassen sich abgewählte LLM-Dateien einzeln zum Löschen markieren. Der Installer fordert eine Bestätigung an und schützt gemeinsam benötigte Dateien.
+- **KienzleBench 1.4** liegt allen Paketen bei. Die Option „pyannote für den Benchmark entladen“ hält den Speicher der Sprechertrennung für GP60, Whisper und den Wärmetest frei. Bei Abschluss, Abbruch oder Ablauf der Sitzung stellt der Commander den vorherigen Ladezustand wieder her. Ohne Häkchen gilt die normale Ladestrategie.
+
+## 1.9.1 — macOS, 06.12.2026
+
+- Der Commander-Installer schließt die Einrichtung von Bonsai 2 und Qwen4 ab. Beim Bereinigen bleiben die aktiven Modelllaufzeiten und die für Whisper benötigten VAD-Dateien erhalten.
+
+## 1.9 — Linux, Windows und macOS, 05.12.2026
+
+- Beim Start aus T2med holt Record das Aufnahmefenster in den Vordergrund. Vor der Übernahme in die Akte bestätigen Sie, dass Sie den aktuellen Entwurf geprüft haben. Nach einer Fortsetzung der Aufnahme oder einer neuen Zusammenfassung ist die Bestätigung erneut erforderlich.
+- Für „Sehr gründlich“ kamen Bonsai 2 27B PTQ1_0 ohne Thinking, Qwen4 35B-A3B UD-IQ3_XXS ohne MTP und Qwen4 35B-A3B UD-Q4_K_M mit MTP hinzu.
+
 ## 1.8.10 — macOS, Linux und Windows, 29.11.2026
 
 - **macOS** – „KienzleBench starten“ öffnet KienzleBench 1.3 direkt aus den Record-Einstellungen im Standardbrowser. Beide DMGs enthalten die Universal-App mit integriertem Benchmark für Intel und Apple Silicon.

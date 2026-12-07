@@ -204,4 +204,57 @@ class UpdateTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.complete(preserved={'commander':self.old})
         self.assertTrue(unknown.exists())
 
+    def test_model_runtimes_cleaned_by_role_and_retry_preserves_downloaded_models(self):
+        self.server_reference(self.old)
+        preserved = {'commander': self.old}
+        downloads = self.support/'downloads'
+        downloads.mkdir()
+        unknown = downloads/'llama-personal.tar.gz'
+        unknown.write_bytes(b'keep')
+        model = self.support/'models/qwen4/part-2.gguf'
+        model.parent.mkdir(parents=True)
+        model.write_bytes(b'keep model')
+        runtimes = ('llama', 'llama-prism', 'llama-qwen4')
+        for runtime in runtimes:
+            for root in (self.old, self.current):
+                (root/runtime).mkdir()
+                (root/runtime/'llama-server').touch()
+                (root/(runtime+'-unpack')).mkdir()
+            for suffix in ('.tar.gz', '.tar.gz.part'):
+                (downloads/(runtime+suffix)).touch()
+        for _ in range(2):
+            self.complete(preserved=preserved)
+            for runtime in runtimes:
+                self.assertTrue((self.old/runtime/'llama-server').is_file())
+                self.assertFalse((self.current/runtime).exists())
+                for root in (self.old, self.current):
+                    self.assertFalse((root/(runtime+'-unpack')).exists())
+            self.assertEqual([unknown], list(downloads.iterdir()))
+            self.assertEqual(b'keep model', model.read_bytes())
+
+    def test_server_only_root_keeps_whisper_vad_module_and_model(self):
+        self.server_reference(self.old)
+        module = self.old/'kienzledoku_vad_model.py'
+        model = self.old/'assets/silero_vad_v6.onnx'
+        model.parent.mkdir()
+        model.write_bytes(b'vad weights')
+        module.touch()
+        self.complete(preserved={'commander': self.old})
+        self.assertTrue(module.is_file())
+        self.assertEqual(b'vad weights', model.read_bytes())
+
+    def test_unknown_runtime_or_linked_unpack_blocks_deletion(self):
+        for name in ('llama-private', 'llama-prism-unpack-other', 'llama-qwen4-unpack'):
+            with self.subTest(name=name):
+                path = self.current/name
+                if name == 'llama-qwen4-unpack':
+                    path.symlink_to(self.old)
+                else:
+                    path.touch()
+                with self.assertRaises(ValueError):
+                    self.complete()
+                self.assertTrue(path.exists())
+                self.assertTrue(self.old.is_dir())
+                path.unlink()
+
 if __name__=='__main__':unittest.main()

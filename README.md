@@ -10,20 +10,20 @@ bearbeiten den Entwurf und übernehmen ihn anschließend bewusst in die Patiente
 
 ## Download und Installation
 
-**KienzleDoku 1.8.10** ist für macOS, Ubuntu und Windows verfügbar. KienzleBench 1.3 startet auf dem Mac und unter Linux aus den Record-Einstellungen, unter Windows über das Startmenü. Die Änderungen an Whisper und am Windows-Installer stehen im [Änderungsprotokoll](CHANGELOG.md).
+**KienzleDoku 1.9.2** ist für macOS, Ubuntu und Windows verfügbar. KienzleBench 1.4 startet auf dem Mac und unter Linux aus den Record-Einstellungen, unter Windows über das Startmenü. Die Änderungen an Modellauswahl, Speicherverwaltung und Benchmarks stehen im [Änderungsprotokoll](CHANGELOG.md).
 
 | System und Einsatz | Download | Anleitung |
 | --- | --- | --- |
-| Mac mit Intel oder Apple Silicon · Arbeitsplatz an einem vorhandenen Commander | [Universal-Client (DMG)](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.10/KienzleDoku-1.8.10-macOS-Universal-nur-Client.dmg) | [Mac einrichten](docs/installation.md#macos) |
-| Mac mit Apple Silicon · eigener KI-Server, optional auch Arbeitsplatz | [Client und Commander (DMG)](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.10/KienzleDoku-1.8.10-macOS-Apple-Silicon-mit-Serverkomponente.dmg) | [Commander auf dem Mac einrichten](docs/installation.md#commander-auf-apple-silicon-einrichten) |
-| Windows x64 · Client oder Server | [Setup (EXE)](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.10/kienzledoku-1.8.10-windows-x64-setup.exe) · [dasselbe Setup als ZIP](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.10/kienzledoku-1.8.10-windows-x64.zip) | [Windows installieren](docs/installation.md#windows) |
-| Ubuntu 24.04 oder 26.04 LTS x86_64 · Client oder Server | [Installationsarchiv](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.10/kienzledoku-1.8.10-linux-x86_64.tar.gz) | [Linux installieren](docs/installation.md#linux) |
+| Mac mit Intel oder Apple Silicon · Arbeitsplatz an einem vorhandenen Commander | [Universal-Client (DMG)](https://github.com/thomaskien/kienzledoku/releases/download/v1.9.2/KienzleDoku-1.9.2-macOS-Universal-nur-Client.dmg) | [Mac einrichten](docs/installation.md#macos) |
+| Mac mit Apple Silicon · eigener KI-Server, optional auch Arbeitsplatz | [Client und Commander (DMG)](https://github.com/thomaskien/kienzledoku/releases/download/v1.9.2/KienzleDoku-1.9.2-macOS-Apple-Silicon-mit-Serverkomponente.dmg) | [Commander auf dem Mac einrichten](docs/installation.md#commander-auf-apple-silicon-einrichten) |
+| Windows x64 · Client oder Server | [Setup (EXE)](https://github.com/thomaskien/kienzledoku/releases/download/v1.9.2/kienzledoku-1.9.2-windows-x64-setup.exe) · [dasselbe Setup als ZIP](https://github.com/thomaskien/kienzledoku/releases/download/v1.9.2/kienzledoku-1.9.2-windows-x64.zip) | [Windows installieren](docs/installation.md#windows) |
+| Ubuntu 24.04 oder 26.04 LTS x86_64 · Client oder Server | [Installationsarchiv](https://github.com/thomaskien/kienzledoku/releases/download/v1.9.2/kienzledoku-1.9.2-linux-x86_64.tar.gz) | [Linux installieren](docs/installation.md#linux) |
 
 **Am Mac zuerst CPython 3.12 installieren.** Beide DMGs enthalten dieselbe `KienzleDoku.app` für Record und Connect. Ziehen Sie sie nach **Programme**. Das Server-DMG enthält zusätzlich **Commander installieren.app** für Apple Silicon ab macOS 14 mit mindestens 16 GB gemeinsamem Arbeitsspeicher.
 
 Für ein Probediktat wählen Sie in den Record-Einstellungen **Testpatient öffnen**. Ein Mikrofon und ein erreichbarer Commander genügen für Aufnahme, Transkription und Dokumentation. Die fiktive Sitzung greift nicht auf T2med zu.
 
-[Release 1.8.10](https://github.com/thomaskien/kienzledoku/releases/tag/v1.8.10) · [SHA-256-Prüfsummen](https://github.com/thomaskien/kienzledoku/releases/download/v1.8.10/SHA256SUMS) · [Hugging-Face-Zugang für die Sprechertrennung](docs/installation.md#hugging-face-token-einrichten)
+[Release 1.9.2](https://github.com/thomaskien/kienzledoku/releases/tag/v1.9.2) · [SHA-256-Prüfsummen](https://github.com/thomaskien/kienzledoku/releases/download/v1.9.2/SHA256SUMS) · [Hugging-Face-Zugang für die Sprechertrennung](docs/installation.md#hugging-face-token-einrichten)
 
 Der Linux-Kurzaufruf für einen Server lautet:
 

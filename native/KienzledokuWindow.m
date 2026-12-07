@@ -7,6 +7,7 @@
 @interface KienzledokuWindowDelegate : NSObject
 <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate>
 @property(nonatomic, strong) NSURL *startURL;
+@property(nonatomic) BOOL protocolFocus;
 @property(nonatomic, strong) NSString *iconPath;
 @property(nonatomic, strong) NSWindow *window;
 @property(nonatomic, strong) WKWebView *webView;
@@ -39,7 +40,7 @@
         styleMask:style
         backing:NSBackingStoreBuffered
         defer:NO];
-    self.window.title = @"kienzledoku record 1.8.10";
+    self.window.title = @"kienzledoku record 1.9.2";
     self.window.minSize = NSMakeSize(
         minimumWidth,
         MIN(700.0, visible.size.height));
@@ -56,7 +57,7 @@
     self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     self.webView.navigationDelegate = self;
     self.webView.UIDelegate = self;
-    self.webView.customUserAgent = @"kienzledoku-record/1.8.10";
+    self.webView.customUserAgent = @"kienzledoku-record/1.9.2";
     [self.window.contentView addSubview:self.webView];
 
     if (self.iconPath.length > 0) {
@@ -66,9 +67,24 @@
         }
     }
 
+    if (self.protocolFocus) {
+        self.window.collectionBehavior |= NSWindowCollectionBehaviorMoveToActiveSpace | NSWindowCollectionBehaviorFullScreenAuxiliary;
+        self.window.initialFirstResponder = self.webView;
+    }
     [self.webView loadRequest:[NSURLRequest requestWithURL:self.startURL]];
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+}
+
+// WebKit creates its content responder during the first navigation.
+- (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    if (!self.protocolFocus) return;
+    self.protocolFocus = NO;
+    if (@available(macOS 14.0, *)) [NSApp activate];
+    else [NSApp activateIgnoringOtherApps:YES];
+    [self.window orderFrontRegardless];
+    [self.window makeKeyAndOrderFront:nil];
+    [self.window makeFirstResponder:webView];
 }
 
 - (void)windowWillClose:(NSNotification *)notification {
@@ -161,7 +177,8 @@ int main(int argc, const char *argv[]) {
         }
 
         char privateURL[8192];
-        if (strcmp(argv[1], "--url-stdin") != 0 || !fgets(privateURL, sizeof(privateURL), stdin)) return 2;
+        BOOL protocolFocus = strcmp(argv[1], "--foreground-url-stdin") == 0;
+        if ((!protocolFocus && strcmp(argv[1], "--url-stdin") != 0) || !fgets(privateURL, sizeof(privateURL), stdin)) return 2;
         privateURL[strcspn(privateURL, "\r\n")] = 0;
         NSString *rawURL = [NSString stringWithUTF8String:privateURL];
         NSURL *url = [NSURL URLWithString:rawURL];
@@ -181,6 +198,7 @@ int main(int argc, const char *argv[]) {
         KienzledokuWindowDelegate *delegate =
             [[KienzledokuWindowDelegate alloc] init];
         delegate.startURL = url;
+        delegate.protocolFocus = protocolFocus;
         if (argc == 3) {
             delegate.iconPath = [NSString stringWithUTF8String:argv[2]];
         }
