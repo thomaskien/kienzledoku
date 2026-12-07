@@ -1,6 +1,6 @@
-# kienzledoku 1.8.10 für Windows x64
+# kienzledoku 1.9.2 für Windows x64
 
-`kienzledoku-1.8.10-windows-x64-setup.exe` öffnen und **Client**, **Server** oder
+`kienzledoku-1.9.2-windows-x64-setup.exe` öffnen und **Client**, **Server** oder
 **Client und Server** wählen. Die Vorbereitung wird sofort sichtbar angezeigt;
 anschließend führt derselbe Wizard-Aufbau wie auf dem Mac durch Komponenten,
 Verbindungen, Modelle, Dokumentation und Zusammenfassung. Erst danach beginnt
@@ -25,6 +25,12 @@ ausreichend RAM und Speicherplatz. Die KI-Modelle werden nur nach Auswahl gelade
 KienzleFon kann die Sprachaktivitätserkennung im Whisper-Server für einzelne Anfragen an `/v1/asr/final-block` mit dem Formularfeld `kienzlefon_vad=true` einschalten. Bei reiner Stille liefert der Server ein leeres Transkript und `vad_no_speech=true`. Standardmäßig ist die Option aus.
 
 Bei einem Fehler zeigt der Windows-Assistent den betroffenen Schritt. Über „Fehlerdetails kopieren“ lassen sich Version und Diagnose weitergeben.
+
+Beim Aufruf aus T2med fordert Record den Vordergrund und den Tastaturfokus an. Zum Prüfen in einer T2med-Testakte den Record-Knopf klicken und nach Erscheinen des Fensters ohne weiteren Mausklick Tab drücken. Die sichtbare Fokusmarkierung sollte sich in Record bewegen.
+
+Vor der Übernahme in T2med muss die Dokumentation über die Checkbox bestätigt werden. Fortsetzen der Aufnahme oder eine neue Zusammenfassung setzen die Bestätigung zurück.
+
+„Sehr gründlich“ bietet zusätzlich Bonsai 2 27B PTQ1_0 ohne Thinking mit 8.192 Token Kontext sowie Qwen4 35B-A3B UD-IQ3_XXS ohne MTP und UD-Q4_K_M mit integriertem MTP mit jeweils 32.768 Token. Für Qwen4 lädt der Installer beide GGUF-Teile. WSL baut die zur Modellauswahl gehörenden Laufzeiten.
 
 Der Assistent verwendet das mit Windows gelieferte Windows PowerShell 5.1 und
 WebView2 für die gemeinsame Oberfläche. Windows Forms zeigt die Vorbereitung
@@ -100,4 +106,14 @@ Für 4-GB-GPUs Gemma E2B QAT Q4 oder Qwen3.5 4B Q4 mit Whisper Turbo 8 Bit,
 verschärft serieller Verarbeitung und serieller Sprechertrennung wählen.
 LLM und Sprechertrennung können optional je einen anderen Commander nutzen.
 
-KienzleBench 1.3 lässt sich nach der Installation im Windows-Startmenü über **KienzleBench** öffnen. Das Programm liegt unter `%LOCALAPPDATA%\Programs\KienzleBench` und ist im ZIP auch separat startbar.
+KienzleBench 1.4 lässt sich nach der Installation im Windows-Startmenü über **KienzleBench** öffnen. Das Programm liegt unter `%LOCALAPPDATA%\Programs\KienzleBench` und ist im ZIP auch separat startbar.
+
+## Modellwechsel und KienzleBench in Version 1.9.2
+
+In Record können Sie für eine neue Zusammenfassung eines vorhandenen Transkripts ein installiertes Modell wählen. Das resident konfigurierte Modell ist vorausgewählt. Bei der automatischen Speicherstrategie gibt der Commander zuerst das bisherige LLM frei. Auf der Ziel-GPU vergleicht er den freien Speicher mit dem gemessenen Bedarf des neuen Modells plus 1.024 MiB. Alternativ können Sie beim Modellwechsel die Audio-Modelle jedes Mal gemäß ihrer Betriebsart entladen lassen.
+
+Für die Sprechertrennung gibt es drei Betriebsarten. **Immer geladen** hält pyannote bei der Nachanalyse bereit. **Zusammen mit Whisper** koppelt die Ladezeit an Whisper. **Seriell** lädt pyannote für die Sprechertrennung zwischen Transkription und Zusammenfassung. KienzleBench 1.4 kann für eine Messung ausdrücklich das Entladen von pyannote anfordern. Bei Sitzungsende oder Ablauf der Sitzungsfrist stellt der Commander den regulären Betrieb wieder her.
+
+Unter **Sehr gründlich** steht außerdem Qwen4 35B-A3B UD-IQ4_XS ohne MTP zur Wahl. Die gemessene Prozessspitze beträgt 19.714 MiB. Für UD-Q4_K_M mit integriertem MTP werden mehr als 24 GB VRAM empfohlen.
+
+Beim erneuten Setup können Sie vorhandene, abgewählte Dokumentationsmodelle einzeln zur Bereinigung markieren. Nach Ihrer Bestätigung und erfolgreicher Installation prüft der Installer die Dateien in WSL vor dem Entfernen. Das Windows-Modellarchiv, gemeinsam genutzte Dateien und eigene Änderungen bleiben erhalten.

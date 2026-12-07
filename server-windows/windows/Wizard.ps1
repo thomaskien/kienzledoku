@@ -290,7 +290,7 @@ function Build-Config {
         ForceModelVerification=($script:VerifyFiles.Checked -and $script:RecheckModels.Checked)}
     if($script:InstallRadio.Checked){
         if(-not $script:Hardware -or $script:Hardware.Build -lt 22000 -or $script:Hardware.Architecture -ne 'AMD64'){throw 'Windows 11 x64 mit funktionsfähigem NVIDIA-Treiber erforderlich.'}
-        foreach($key in @('ServerRole','AsrModel','Diarization','RemoteDiarUrl','RemoteDiarTokenFile','CommanderTokenFile')){
+        foreach($key in @('ServerRole','AsrModel','Diarization','ReanalysisUnload','RemoteDiarUrl','RemoteDiarTokenFile','CommanderTokenFile')){
             if($script:Previous -and $script:Previous.PSObject.Properties[$key]){$cfg[$key]=$script:Previous.$key}
         }
         if($script:CommanderOptions){foreach($property in $script:CommanderOptions.PSObject.Properties){$cfg[$property.Name]=$property.Value}}

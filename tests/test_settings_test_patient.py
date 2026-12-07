@@ -66,7 +66,8 @@ class TestPatientTests(unittest.TestCase):
                 self.active = False
             def close(self):
                 pass
-        def window(url, _directory):
+        def window(url, _directory, *, foreground=False):
+            self.assertFalse(foreground)
             pages.put(url)
             return None, 'test-window'
         profiles = [dict(id='test', label='Test', default=True, persistent=False)]

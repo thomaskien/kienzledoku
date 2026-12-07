@@ -15,7 +15,7 @@ import time
 import traceback
 
 from model_verification import VerificationCache
-from native_gpu import enabled_roles, local_role, primary_gpu, valid_uuid
+from native_gpu import enabled_roles, local_role, primary_gpu, native_catalog, valid_uuid
 from kienzledoku_linux_runtime import ubuntu_version, ensure_python, ensure_venv
 
 ROOT = Path(__file__).resolve().parent
@@ -68,7 +68,9 @@ def file_valid(path, entry):
         for block in iter(lambda: f.read(8*1024*1024), b''): h.update(block)
     return h.hexdigest() == (sha or entry['git_blob_sha1'])
 
-def catalog():
+def catalog(cfg=None):
+    if cfg is not None and 'GpuUuids' in cfg:
+        return native_catalog(ROOT)
     return json.loads((ROOT / 'models.json').read_text())
 
 
@@ -111,7 +113,7 @@ def audio_files(cfg):
     return result
 
 def validate_config(cfg, vram_mib):
-    choices = catalog()
+    choices = catalog(cfg)
     check_assignments(cfg)
     if cfg['WslRamGiB'] not in (16,24,28,32): raise ValueError('Ungültiges RAM-Limit.')
     if local_role(cfg,'llm') and cfg['DefaultModel'] not in cfg['Models']: raise ValueError('Standardmodell fehlt.')
@@ -187,7 +189,7 @@ def prepare_host():
 
 def import_models(cfg):
     source=Path(cfg['LinuxModelSource'])
-    entries=[f for key in cfg['Models'] for f in catalog()[key]['files']]
+    entries=[f for key in cfg['Models'] for f in catalog(cfg)[key]['files']]
     entries+=audio_files(cfg)
     for entry in entries:
         relative=Path(entry['path'])
@@ -329,10 +331,9 @@ def build_llama(hw, variant='default'):
     save(stamp.name,identity)
 
 def runtime_settings(cfg,hw):
-    choices = catalog()
+    choices = catalog(cfg)
     profiles={}
-    reference_file = Path(__file__).with_name('vram-reference.json')
-    reference = json.loads(reference_file.read_text()) if 'GpuUuids' in cfg else {}
+    reference = json.loads(Path(__file__).with_name('vram-reference.json').read_text())
     for key in cfg['Models']:
         item=choices[key]
         profiles[item['quality']]=dict(item['profile'],path=str(BASE/'models'/item['files'][0]['path']),
@@ -345,9 +346,9 @@ def runtime_settings(cfg,hw):
                 profiles=profiles,prompt_path=str(CONFIG/'prompt_documentation.txt'),control_dir='/run/kienzledoku-commander',
                 diar_control_dir='/run/kienzledoku-commander-diar',max_pending=4,max_remembered=8,max_payload_mib=512,
                 load_timeout=600,backend_timeout=7200,queue_timeout=1800)
+    server['reanalysis_unload'] = cfg.get('ReanalysisUnload','if_needed')
     if 'GpuUuids' in cfg:
         server['gpu_uuids'] = cfg['GpuUuids']
-        server['reanalysis_unload'] = cfg.get('ReanalysisUnload','if_needed')
         server['tier'] = max(1, server['tier'])
     if 'ParallelModel' in cfg:
         server['resident_quality']=choices[cfg['ParallelModel']]['quality'] if cfg['ParallelModel'] else ''
@@ -499,7 +500,7 @@ def main():
         steps=[('Systempakete und CUDA-Toolkit',prepare_host,()),('Modelle übernehmen',import_models,(cfg,)),
                ('Whisper und pyannote vorbereiten',install_audio,(cfg,ROOT/'whisper-kienzlefon-vad.patch'))]
         if local_role(cfg,'llm'):
-            steps.append(('llama.cpp bereitstellen und kompilieren',build_llama,(hw,)))
+            steps.append(('llama.cpp bereitstellen und kompilieren',build_selected_llama,(cfg,hw)))
         steps.append(('Server konfigurieren',configure,(cfg,hw)))
         for name,action,arguments in steps:
             CURRENT_STEP=name

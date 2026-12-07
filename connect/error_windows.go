@@ -18,3 +18,7 @@ func reportError(message string) {
 	title, _ := syscall.UTF16PtrFromString("kienzledoku connect")
 	syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(title)), 0x10)
 }
+
+func allowRecordForeground(pid int) {
+	syscall.NewLazyDLL("user32.dll").NewProc("AllowSetForegroundWindow").Call(uintptr(pid))
+}

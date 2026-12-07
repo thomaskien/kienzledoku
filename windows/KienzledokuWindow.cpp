@@ -25,6 +25,7 @@ static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> webview;
 static std::wstring startURL, origin, profileDirectory;
 static bool ready = false;
+static bool focusOnFirstNavigation = false;
 static bool installerMode = false, installerBusy = false;
 static constexpr int minimumContentWidth = 1100; // Logical pixels, before display scaling.
 
@@ -34,7 +35,7 @@ static bool sameOrigin(const wchar_t* value) {
     return url.rfind(origin + L"/", 0) == 0 || url == origin;
 }
 static void fail(const wchar_t* text) {
-    MessageBoxW(windowHandle, text, L"kienzledoku record 1.8.10", MB_OK | MB_ICONERROR);
+    MessageBoxW(windowHandle, text, L"kienzledoku record 1.9.2", MB_OK | MB_ICONERROR);
     DestroyWindow(windowHandle);
 }
 static LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -102,7 +103,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR,int show) {
     LPWSTR* args=CommandLineToArgvW(GetCommandLineW(), &count);
     if (count < 3 || count > 4) { LocalFree(args); return 2; }
     installerMode = std::wstring(args[1]) == L"--installer";
-    if (!installerMode && std::wstring(args[1]) != L"--url-stdin") { LocalFree(args); return 2; }
+    const bool foregroundLaunch = std::wstring(args[1]) == L"--foreground-url-stdin";
+    if (!installerMode && !foregroundLaunch && std::wstring(args[1]) != L"--url-stdin") { LocalFree(args); return 2; }
     profileDirectory=args[2];
     std::wstring iconPath=count==4 ? args[3] : L"";
     LocalFree(args);
@@ -137,11 +139,19 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR,int show) {
     UINT dpi=GetDpiForSystem();
     if (!dpi) dpi=96;
     int width=(std::min)(static_cast<LONG>(MulDiv(1440,dpi,96)),work.right-work.left), height=(std::min)(static_cast<LONG>(MulDiv(960,dpi,96)),work.bottom-work.top-40);
-    windowHandle=CreateWindowExW(0,wc.lpszClassName,(installerMode ? L"kienzledoku installieren 1.8.10" : L"kienzledoku record 1.8.10"),WS_OVERLAPPEDWINDOW,
+    windowHandle=CreateWindowExW(0,wc.lpszClassName,(installerMode ? L"kienzledoku installieren 1.9.2" : L"kienzledoku record 1.9.2"),WS_OVERLAPPEDWINDOW,
         work.left+(work.right-work.left-width)/2,work.top+20,width,height,nullptr,nullptr,instance,nullptr);
     if (!windowHandle) { CoUninitialize(); return 1; }
     WTSRegisterSessionNotification(windowHandle,NOTIFY_FOR_THIS_SESSION);
-    ShowWindow(windowHandle,show);
+    ShowWindow(windowHandle,foregroundLaunch ? SW_SHOWNORMAL : show);
+    if (foregroundLaunch) {
+        if (GetForegroundWindow() == windowHandle || SetForegroundWindow(windowHandle)) {
+            focusOnFirstNavigation = true;
+        } else {
+            FLASHWINFO flash = {sizeof(flash), windowHandle, FLASHW_TRAY, 3, 0};
+            FlashWindowEx(&flash);
+        }
+    }
     if (installerMode) { DWORD written=0; WriteFile(GetStdHandle(STD_OUTPUT_HANDLE),"WINDOW_READY\n",13,&written,nullptr); } UpdateWindow(windowHandle);
     HRESULT result=CreateCoreWebView2EnvironmentWithOptions(nullptr,profileDirectory.c_str(),nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
@@ -187,7 +197,17 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR,int show) {
                     webview->add_PermissionRequested(Callback<ICoreWebView2PermissionRequestedEventHandler>(
                         [](ICoreWebView2*,ICoreWebView2PermissionRequestedEventArgs* e)->HRESULT { e->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY); return S_OK; }).Get(),&token);
                     webview->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
-                        [](ICoreWebView2*,ICoreWebView2NavigationCompletedEventArgs* e)->HRESULT { BOOL ok=FALSE; e->get_IsSuccess(&ok); ready=ok; return S_OK; }).Get(),&token);
+                        [](ICoreWebView2*,ICoreWebView2NavigationCompletedEventArgs* e)->HRESULT {
+                            BOOL ok = FALSE;
+                            e->get_IsSuccess(&ok);
+                            ready = ok;
+                            if (ok && focusOnFirstNavigation) {
+                                focusOnFirstNavigation = false;
+                                if (GetForegroundWindow() == windowHandle)
+                                    controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                            }
+                            return S_OK;
+                        }).Get(),&token);
                     webview->add_WindowCloseRequested(Callback<ICoreWebView2WindowCloseRequestedEventHandler>(
                         [](ICoreWebView2*,IUnknown*)->HRESULT { DestroyWindow(windowHandle); return S_OK; }).Get(),&token);
                     webview->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(

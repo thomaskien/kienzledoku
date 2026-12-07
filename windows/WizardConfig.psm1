@@ -6,6 +6,9 @@ function New-WizardServerConfig($InputConfig,$Previous,$Hardware,[string]$State,
     $cfg.Version=$Version;$cfg.Models=@($ui.selected_models);$cfg.DefaultModel=[string]$ui.default_model
     $cfg.WslRamGiB=[int]$ui.wsl_ram_gib;$cfg.Mode='selected'
     $cfg.ParallelModel=if($ui.memory_mode -eq 'parallel'){[string]$ui.parallel_model}else{''}
+    $strategy=if($ui.PSObject.Properties['reanalysis_unload']){[string]$ui.reanalysis_unload}elseif($cfg.Contains('ReanalysisUnload')){$cfg.ReanalysisUnload}else{'if_needed'}
+    if($strategy -notin @('if_needed','always')){throw 'Ungültige Speicherstrategie für die Nachanalyse.'}
+    $cfg.ReanalysisUnload=$strategy
     $cfg.AudioCache=[string]$ui.audio_cache;$cfg.GpuIndex=[int]$ui.gpu_index
     $cfg.CacheDirectory=[IO.Path]::GetFullPath($ui.cache_directory)
     $cfg.InstallDirectory=[IO.Path]::GetFullPath($ui.install_directory)

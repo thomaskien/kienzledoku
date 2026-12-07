@@ -98,7 +98,15 @@ function Show-KienzledokuUninstall {
         Complete-KienzledokuUninstall $installed $server.Checked $models.Checked
     } finally {$form.Dispose()}
 }
-$script:KienzleBenchFileName='Kienzlebench-1.3-Windows.exe'
+$script:KienzleBenchFileName='Kienzlebench-1.4-Windows.exe'
+
+function Remove-PreviousKienzleBench([string]$Directory) {
+    $old=Join-Path $Directory 'Kienzlebench-1.3-Windows.exe'
+    Assert-KienzledokuPath $old
+    if([IO.File]::Exists($old) -and (Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash -eq 'fcd1cea958d26c76c1edb8a2d5590f940f9f757140ea8554741705053d17d31f'){
+        [IO.File]::Delete($old)
+    }
+}
 
 function Install-KienzleBench([string]$PackageRoot,[string]$ProgramsMenu) {
     $source=Join-Path (Join-Path $PackageRoot 'KienzleBench') $script:KienzleBenchFileName
@@ -123,6 +131,7 @@ function Install-KienzleBench([string]$PackageRoot,[string]$ProgramsMenu) {
     $shortcut.Arguments=''
     $shortcut.WorkingDirectory=$directory
     $shortcut.Save()
+    Remove-PreviousKienzleBench $directory
 }
 
 function Remove-KienzleBench([string]$ProgramsMenu) {
@@ -133,9 +142,11 @@ function Remove-KienzleBench([string]$ProgramsMenu) {
     Assert-KienzledokuPath $target
     if(Test-Path -LiteralPath $link){
         $shell=New-Object -ComObject WScript.Shell
-        if($shell.CreateShortcut($link).TargetPath -eq $target){Remove-Item -LiteralPath $link -Force}
+        $ownedTargets=@($target,(Join-Path $directory 'Kienzlebench-1.3-Windows.exe'))
+        if($shell.CreateShortcut($link).TargetPath -in $ownedTargets){Remove-Item -LiteralPath $link -Force}
     }
     if([IO.File]::Exists($target)){[IO.File]::Delete($target)}
+    Remove-PreviousKienzleBench $directory
     # Portable Bench stores reports and user settings alongside its executable.
     if([IO.Directory]::Exists($directory) -and !@(Get-ChildItem -LiteralPath $directory -Force).Count){
         [IO.Directory]::Delete($directory)
@@ -160,7 +171,7 @@ function Install-KienzledokuMaintenance {
     $args='-NoProfile -ExecutionPolicy Bypass -STA -File "'+(Join-Path $destination 'Setup.ps1')+'" -Uninstall'
     $reg='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\kienzledoku'
     New-Item -Force $reg|Out-Null
-    foreach($entry in @(@('DisplayName','kienzledoku'),@('DisplayVersion','1.8.10'),@('Publisher','Dr. Thomas Kienzle'),@('UninstallString','"'+$ps+'" '+$args))){Set-ItemProperty $reg -Name $entry[0] -Value $entry[1]}
+    foreach($entry in @(@('DisplayName','kienzledoku'),@('DisplayVersion','1.9.2'),@('Publisher','Dr. Thomas Kienzle'),@('UninstallString','"'+$ps+'" '+$args))){Set-ItemProperty $reg -Name $entry[0] -Value $entry[1]}
     $shell=New-Object -ComObject WScript.Shell
     $shortcut=$shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'kienzledoku deinstallieren.lnk'))
     $shortcut.TargetPath=$ps;$shortcut.Arguments=$args;$shortcut.Save()

@@ -112,6 +112,16 @@ try {
     }
     Report 'Deinstaller und KienzleBench im Startmenü einrichten.' 97
     Install-KienzledokuMaintenance
+    if($hasServer -and $ui.cleanup_confirmed -eq $true -and @($ui.cleanup_models).Count -gt 0){
+        Report 'Bestätigte abgewählte Modelldateien prüfen und entfernen.' 98
+        $ids=@($ui.cleanup_models)
+        $catalog=Get-Catalog $serverRoot
+        foreach($id in $ids){
+            if($id -isnot [string] -or !$catalog.PSObject.Properties[$id] -or $id -in $cfg.Models){throw 'Ungültige Modellauswahl zum Entfernen.'}
+        }
+        & (Get-WslExecutable) --distribution kienzledoku-server --user root --exec python3 /opt/kienzledoku-server/installer/model_cleanup.py remove @ids
+        if($LASTEXITCODE -ne 0){throw 'Installation abgeschlossen. Die Modellbereinigung konnte nicht vollständig ausgeführt werden.'}
+    }
     $outcome=@{done=$true;client_installed=$hasClient;message='Installation abgeschlossen';commander_url=$ui.commander_url;launch_url='';server_token=''}
     if($hasServer){
         $outcome.commander_url='http://127.0.0.1:8185'

@@ -85,6 +85,26 @@ class ConfigurationTests(unittest.TestCase):
             client.close();proxy.return_value.close.assert_called_once()
 
 class SessionStartupTests(unittest.TestCase):
+    def test_windows_protocol_grants_only_the_started_webview_focus_before_sending_url(self):
+        import ctypes
+        for foreground in (False, True):
+            with self.subTest(foreground=foreground), tempfile.TemporaryDirectory() as tmp:
+                helper = Path(tmp) / 'kienzledoku_window.exe'
+                helper.touch(mode=0o700)
+                events = []
+                process = mock.Mock(pid=753)
+                process.stdin.write.side_effect = lambda _: events.append('url')
+                with mock.patch.object(record.sys, 'platform', 'win32'), \
+                     mock.patch.object(record, 'session_dir', return_value=tmp), \
+                     mock.patch.object(record.subprocess, 'Popen', return_value=process) as popen, \
+                     mock.patch.object(ctypes, 'windll', create=True) as dlls:
+                    dlls.user32.AllowSetForegroundWindow.side_effect = events.append
+                    actual, kind = record.open_ui_window('http://127.0.0.1:8123/test', tmp, foreground=foreground)
+                self.assertIs(process, actual)
+                self.assertEqual('native-webview2', kind)
+                self.assertEqual('--foreground-url-stdin' if foreground else '--url-stdin', popen.call_args.args[0][1])
+                self.assertEqual([753, 'url'] if foreground else ['url'], events)
+
     def make_state(self):
         state = record.SessionState({'context_id': 'synthetic', 'fhir_base_url': config.defaults()['connection']['target']}, mock.Mock(), 'test')
         state.speech = mock.Mock()

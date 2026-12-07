@@ -81,3 +81,30 @@ def remove_models(root, catalog, selected, remove):
         except OSError as error:
             if error.errno not in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
                 raise
+
+
+def windows_store(action, ids):
+    import fcntl
+    import json
+
+    if not Path('/etc/kienzledoku-server/windows-installer-owned').is_file():
+        raise ValueError('Die WSL-Umgebung gehört nicht zu diesem Installer.')
+    root = Path('/opt/kienzledoku-server/models')
+    if action == 'inventory' and not ids:
+        catalog = json.loads(Path('models.json').read_text(encoding='utf-8-sig'))
+        sizes = {key: sum(file_size(root, f) for f in model['files']) for key, model in catalog.items()}
+        print(json.dumps({key: size for key, size in sizes.items() if size}))
+    elif action == 'remove' and ids:
+        state = Path('/var/lib/kienzledoku-server')
+        catalog = json.loads(Path(__file__).with_name('models.json').read_text())
+        with (state/'install.lock').open('r') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            selected = json.loads((state/'windows-config.json').read_text())['Models']
+            remove_models(root, catalog, selected, ids)
+    else:
+        raise ValueError('Ungültiger Auftrag für den WSL-Modellspeicher.')
+
+
+if __name__ == '__main__':
+    import sys
+    windows_store(sys.argv[1], sys.argv[2:])

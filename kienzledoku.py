@@ -1684,7 +1684,7 @@ def patient_conflict_html(open_patient=None, new_patient=None, open_error='', ne
         csrf=html.escape(csrf))
 
 
-def show_patient_conflict(active, new_patient=None, new_error='', no_browser=False):
+def show_patient_conflict(active, new_patient=None, new_error='', no_browser=False, *, foreground=False):
     """Show a separate, non-recording warning window for a rejected second call."""
     try:
         current = active.request()
@@ -1722,7 +1722,7 @@ def show_patient_conflict(active, new_patient=None, new_error='', no_browser=Fal
         if no_browser:
             print('ACHTUNG Gefahr der Patientenverwechslung!')
             return
-        process, _kind = open_ui_window(url, os.path.dirname(os.path.abspath(__file__)))
+        process, _kind = open_ui_window(url, os.path.dirname(os.path.abspath(__file__)), foreground=foreground)
         while not completed.wait(.25):
             if process is not None and process.poll() is not None: break
     finally:
@@ -1731,7 +1731,7 @@ def show_patient_conflict(active, new_patient=None, new_error='', no_browser=Fal
         server.shutdown(); server.server_close()
 
 
-def open_ui_window(url, script_dir):
+def open_ui_window(url, script_dir, *, foreground=False):
     """Open the local UI in Kienzledoku's native WebKit window."""
     if sys.platform == "darwin":
         helper = os.path.join(script_dir, "kienzledoku_window")
@@ -1749,6 +1749,8 @@ def open_ui_window(url, script_dir):
         command = [helper, '--url-stdin']
         icon_path = os.path.join(script_dir, 'assets', 'kienzledoku-record.icns')
         if sys.platform == 'win32':
+            if foreground:
+                command[1] = '--foreground-url-stdin'
             profile = tempfile.mkdtemp(prefix='webview-', dir=str(session_dir()))
             command.extend([profile, os.path.join(script_dir, 'assets', 'kienzledoku-record.ico')])
         if sys.platform == "darwin" and os.path.isfile(icon_path):
@@ -1763,6 +1765,9 @@ def open_ui_window(url, script_dir):
         )
         # The UI capability must not be readable in another user's process list.
         try:
+            if sys.platform == 'win32' and foreground:
+                import ctypes
+                ctypes.windll.user32.AllowSetForegroundWindow(process.pid)
             process.stdin.write((url + '\n').encode('utf-8'))
             process.stdin.close()
         except Exception:
@@ -2038,7 +2043,7 @@ def run_session(deep_link, no_browser=False):
         finally:
             if conflict_client is not None:
                 conflict_client.close()
-        show_patient_conflict(active, new_patient, new_error, no_browser=no_browser)
+        show_patient_conflict(active, new_patient, new_error, no_browser=no_browser, foreground=True)
         return
     cleanup_legacy_patient_data()
     safe_log(
@@ -2060,7 +2065,7 @@ def run_session(deep_link, no_browser=False):
         key_source = ('In Connect eingebetteter KienzleDoku-Hersteller-Key' if production_build()
                       else 'In Connect eingebetteter Key (Demo-Build)')
     try:
-        run_record_window(SessionState(link, client, key_source), cfg, no_browser)
+        run_record_window(SessionState(link, client, key_source), cfg, no_browser, foreground=True)
     finally:
         client.close()
         unregister_window()
@@ -2084,7 +2089,7 @@ def run_test_patient(no_browser=False):
         unregister_window()
 
 
-def run_record_window(state, cfg, no_browser):
+def run_record_window(state, cfg, no_browser, *, foreground=False):
     state.output_mode = cfg['record']['output_mode']
     state.single_code = cfg['record']['single_code']
     def accept_speech_document(document):
@@ -2142,7 +2147,7 @@ def run_record_window(state, cfg, no_browser):
     if not no_browser:
         try:
             state.ui_process, window_kind = open_ui_window(
-                url, os.path.dirname(os.path.abspath(__file__))
+                url, os.path.dirname(os.path.abspath(__file__)), foreground=foreground
             )
             register_window(state.link_data, state.ui_process)
             safe_log("UI window open requested", window=window_kind, ui_port=port)

@@ -26,7 +26,9 @@ def main():
         url=f"https://huggingface.co/api/models/{model['repository']}/revision/{model['revision']}?blobs=true"
         data=json.loads(get(url));siblings={f['rfilename']:f for f in data['siblings']}
         for file in model['files']:
-            actual=siblings[file['filename']]
+            base=f"https://huggingface.co/{model['repository']}/resolve/{model['revision']}/"
+            assert file['url'].startswith(base)
+            actual=siblings[file['url'][len(base):]]
             assert actual['lfs']['sha256']==file['sha256']
             assert (actual.get('size') or actual['lfs']['size'])==file['bytes']
         evidence['model_metadata'].append({'repository':model['repository'],'revision':model['revision'],'matches':True})

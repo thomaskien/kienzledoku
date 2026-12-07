@@ -22,6 +22,24 @@ class WindowsWizardTests(unittest.TestCase):
         self.info=dict(client=False,previous={},hardware=dict(Build=26100,Architecture='AMD64',RamBytes=64*2**30,Gpus=[dict(Index=0,Uuid='GPU-00000000-0000-0000-0000-000000000001',Name='RTX 3090',VramMiB=24576)],Addresses=[dict(IPAddress='10.0.83.50')]))
         self.hw=win.hardware(self.info);self.cfg=win.defaults(self.hw,self.base)
         self.cfg.update(cache_directory=r'C:\Models',install_directory=r'C:\Programs\kienzledoku Server')
+    def test_upgrade_cleanup_requires_installed_deselected_models_and_fresh_consent(self):
+        self.info['installed_models'] = {'9b-q6': 1024, 'qwen4-q4': 4096}
+        self.info['previous'] = {'ReanalysisUnload': 'always'}
+        cfg = win.defaults(self.hw, self.base)
+        self.assertEqual(cfg['reanalysis_unload'], 'always')
+        self.assertEqual(cfg['cleanup_models'], [])
+        self.assertFalse(cfg['cleanup_confirmed'])
+        cfg.update(mode='server', cleanup_models=['9b-q6'])
+        with self.assertRaisesRegex(ValueError, 'bestätigen'):
+            win.validate(cfg, self.hw)
+        cfg['cleanup_confirmed'] = True
+        self.assertIn('entfernen', ' '.join(win.plan(cfg, self.hw)['summary']))
+        for key in ('qwen4-q4','9b-q4'):
+            with self.assertRaisesRegex(ValueError, 'bestätigen'):
+                win.validate(dict(cfg, cleanup_models=[key]), self.hw)
+        with self.assertRaisesRegex(ValueError, 'bestätigen'):
+            win.validate(dict(cfg, mode='client'), self.hw)
+
     def test_fresh_client_has_only_commander_and_no_gpu_requirement(self):
         h=win.hardware(dict(hardware=dict(Build=19045,Architecture='AMD64',RamBytes=8*2**30),previous={}))
         cfg=win.defaults(h,self.base)

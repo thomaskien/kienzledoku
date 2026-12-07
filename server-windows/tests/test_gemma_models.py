@@ -56,9 +56,9 @@ class GemmaModels(unittest.TestCase):
                    not commander.status()['transition_running'])
         return commander, runtime
 
-    def test_all_nine_models_have_distinct_public_ids_and_verified_sources(self):
-        self.assertEqual(9, len(CATALOG))
-        self.assertEqual(9, len({x['quality'] for x in CATALOG.values()}))
+    def test_all_models_have_distinct_public_ids_and_verified_sources(self):
+        self.assertEqual(13, len(CATALOG))
+        self.assertEqual(len(CATALOG), len({x['quality'] for x in CATALOG.values()}))
         proof = json.loads((ROOT/'evidence/gemma-publisher-verification-1.8.json').read_text())
         for row in proof['models']:
             item = CATALOG[row['key']]
@@ -69,6 +69,32 @@ class GemmaModels(unittest.TestCase):
             self.assertIn('/resolve/'+item['revision']+'/', file['url'])
             self.assertEqual(row['key']+'/'+file['filename'], file['path'])
             self.assertEqual([], item['fallbacks'])
+
+    def test_windows_19_profiles_build_and_launch_selected_engines(self):
+        variants = {'bonsai2-27b-ptq1': ('prism', 8192, False),
+                    'qwen4-35b-iq3-xxs': ('qwen4', 32768, False),
+                    'qwen4-35b-iq4-xs': ('qwen4', 32768, False),
+                    'qwen4-35b-q4-k-m-mtp': ('qwen4', 32768, True)}
+        cfg = configuration(models=list(variants), default=next(iter(variants)))
+        with patch.object(install_server, 'ROOT', ROOT), patch.object(install_server, 'build_llama') as build:
+            install_server.build_selected_llama(cfg, {'compute_capability': '8.6'})
+            self.assertEqual([call.args[1] for call in build.call_args_list], ['prism', 'qwen4'])
+        for key, (variant, context, mtp) in variants.items():
+            with self.subTest(model=key):
+                cfg.update(DefaultModel=key, QualityModels={'sehr_gruendlich': key})
+                settings = runtime_config(cfg)
+                spec = settings.model('sehr_gruendlich')
+                cmd = model_command(settings, spec, 'sehr_gruendlich')
+                self.assertEqual(cmd[0], settings.llama_binary + '-' + variant)
+                self.assertEqual(cmd[cmd.index('--ctx-size') + 1], str(context))
+                self.assertEqual(cmd[cmd.index('--reasoning') + 1], 'off')
+                self.assertEqual('--spec-type' in cmd, mtp)
+                if mtp:
+                    self.assertEqual(cmd[cmd.index('--spec-type') + 1], 'draft-mtp')
+                if variant == 'qwen4':
+                    self.assertIn('per_layer_token_embd=CPU', cmd)
+                    self.assertEqual(len(CATALOG[key]['files']), 2)
+                    self.assertTrue(spec.path.endswith('00001-of-00002.gguf'))
 
     def test_each_gemma_can_be_resident_with_an_independent_qwen_default(self):
         for key in GEMMA:
@@ -91,7 +117,7 @@ class GemmaModels(unittest.TestCase):
         cfg = runtime_config(configuration())
         self.assertIsNone(cfg.baseline_llm)
         self.assertFalse(any(cfg.persistent(q) for q in cfg.allowed))
-        self.assertEqual(9, len(cfg.allowed))
+        self.assertEqual(len(CATALOG), len(cfg.allowed))
 
     def test_serial_gemma_request_restores_explicit_gemma_resident_and_status(self):
         cfg = runtime_config(configuration('gemma12-qat-q4'))

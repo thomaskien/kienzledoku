@@ -277,5 +277,162 @@
     "min_vram_mib": 3840,
     "min_ram_bytes": 20000000000,
     "description": "Basis: Gemma 4 E4B QAT Q4_0 mit 8.192 Token Kontext."
+  },
+  "bonsai2-27b-ptq1": {
+    "label": "Bonsai 2 27B PTQ1_0 · ohne Thinking",
+    "quality": "bonsai2_27b_ptq1",
+    "grade": "sehr_gruendlich",
+    "repository": "prism-ml/Ternary-Bonsai-2-27B-gguf",
+    "revision": "839bd57023c1558945afea70a74fa83c054f35f9",
+    "files": [
+      {
+        "filename": "Ternary-Bonsai-2-27B-PTQ1_0.gguf",
+        "path": "bonsai2-27b-ptq1/Ternary-Bonsai-2-27B-PTQ1_0.gguf",
+        "bytes": 5946648928,
+        "sha256": "53107f530aa52eb00912263ab1ee29bd199261c87cd7b4ad4ca1318c1fe33ee3",
+        "url": "https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf/resolve/839bd57023c1558945afea70a74fa83c054f35f9/Ternary-Bonsai-2-27B-PTQ1_0.gguf",
+        "gated": false
+      }
+    ],
+    "profile": {
+      "context": 8192,
+      "slots": 1,
+      "kv": "q8_0",
+      "backend": "llama.cpp",
+      "gpu_layers": 999,
+      "runtime_variant": "prism"
+    },
+    "fallbacks": [
+      "gruendlich",
+      "basis"
+    ],
+    "serial_vram_mib": 6142,
+    "parallel_vram_mib": null,
+    "recommended_wsl_gib": 16,
+    "description": "Bonsai 2 27B PTQ1_0 · ohne Thinking · gemessener LLM-Spitzenverbrauch 6142 MiB."
+  },
+  "qwen4-35b-iq3-xxs": {
+    "label": "Qwen4 35B-A3B UD-IQ3_XXS · ohne MTP",
+    "quality": "qwen4_35b_iq3_xxs",
+    "grade": "sehr_gruendlich",
+    "repository": "unsloth/Qwen4-35B-A3B-GGUF",
+    "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+    "files": [
+      {
+        "filename": "Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
+        "path": "qwen4-35b-iq3-xxs/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
+        "bytes": 17214963808,
+        "sha256": "5dd9d1b30830d9573649aa1d2d2e5a6533e2f6c8eba27bd6e042c6a2adb50ecb",
+        "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
+        "gated": false
+      },
+      {
+        "filename": "Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
+        "path": "qwen4-35b-iq3-xxs/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
+        "bytes": 11520258240,
+        "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+        "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
+        "gated": false
+      }
+    ],
+    "profile": {
+      "context": 32768,
+      "slots": 1,
+      "kv": "q8_0",
+      "backend": "llama.cpp",
+      "gpu_layers": 999,
+      "runtime_variant": "qwen4"
+    },
+    "fallbacks": [
+      "gruendlich",
+      "basis"
+    ],
+    "serial_vram_mib": 16728,
+    "parallel_vram_mib": null,
+    "recommended_wsl_gib": 32,
+    "description": "Qwen4 35B-A3B UD-IQ3_XXS · ohne MTP · gemessener LLM-Spitzenverbrauch 16728 MiB."
+  },
+  "qwen4-35b-iq4-xs": {
+    "label": "Qwen4 35B-A3B UD-IQ4_XS · ohne MTP",
+    "quality": "qwen4_35b_iq4_xs",
+    "grade": "sehr_gruendlich",
+    "repository": "unsloth/Qwen4-35B-A3B-GGUF",
+    "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+    "files": [
+      {
+        "filename": "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+        "path": "qwen4-35b-iq4-xs/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+        "bytes": 20516282464,
+        "sha256": "513d029c8c267ee07c9d6742dd9958629bb73d4046604524ce3a6734b813120c",
+        "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+        "gated": false
+      },
+      {
+        "filename": "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+        "path": "qwen4-35b-iq4-xs/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+        "bytes": 11520258240,
+        "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+        "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+        "gated": false
+      }
+    ],
+    "profile": {
+      "context": 32768,
+      "slots": 1,
+      "kv": "q8_0",
+      "backend": "llama.cpp",
+      "gpu_layers": 999,
+      "runtime_variant": "qwen4"
+    },
+    "fallbacks": [
+      "gruendlich",
+      "basis"
+    ],
+    "serial_vram_mib": 19714,
+    "parallel_vram_mib": null,
+    "recommended_wsl_gib": 32,
+    "description": "Qwen4 35B-A3B UD-IQ4_XS ohne MTP. Gemessene LLM-Prozessspitze 19.714 MiB."
+  },
+  "qwen4-35b-q4-k-m-mtp": {
+    "label": "Qwen4 35B-A3B UD-Q4_K_M · mit MTP · >24 GB VRAM empfohlen",
+    "quality": "qwen4_35b_q4_k_m_mtp",
+    "grade": "sehr_gruendlich",
+    "repository": "unsloth/Qwen4-35B-A3B-GGUF",
+    "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+    "files": [
+      {
+        "filename": "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+        "path": "qwen4-35b-q4-k-m-mtp/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+        "bytes": 23664328800,
+        "sha256": "e726deb276e49404c7f4c9f9b095755f658504fc7a2debd81c23f50be45f7d76",
+        "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+        "gated": false
+      },
+      {
+        "filename": "Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+        "path": "qwen4-35b-q4-k-m-mtp/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+        "bytes": 11520258240,
+        "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+        "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+        "gated": false
+      }
+    ],
+    "profile": {
+      "context": 32768,
+      "slots": 1,
+      "kv": "q8_0",
+      "backend": "llama.cpp",
+      "gpu_layers": 999,
+      "runtime_variant": "qwen4",
+      "mtp": true
+    },
+    "fallbacks": [
+      "gruendlich",
+      "basis"
+    ],
+    "serial_vram_mib": 23590,
+    "parallel_vram_mib": null,
+    "recommended_wsl_gib": 32,
+    "description": "Qwen4 35B-A3B UD-Q4_K_M · mit MTP · gemessener LLM-Spitzenverbrauch 23590 MiB."
   }
 }

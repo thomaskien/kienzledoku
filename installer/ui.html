@@ -263,7 +263,14 @@
         </div>
         <div class="panel hidden" id="windows-model-options">
           <label class="field"><span>Standardstufe für neue Aufnahmen</span><select id="default_model"></select></label>
+          <label class="field" id="reanalysis-policy"><span>Audio-Modelle beim Modellwechsel für eine Nachanalyse</span><select id="reanalysis_unload"><option value="if_needed">Bei knappem Grafikspeicher entladen</option><option value="always">Bei jedem Wechsel gemäß Betriebsart entladen</option></select><small>Die automatische Prüfung berücksichtigt die freie Kapazität der LLM-Grafikkarte und 1.024 MiB Reserve.</small></label>
           <label class="field" id="parallel-model-field"><span>Parallel vorgehaltenes LLM</span><select id="parallel_model"></select><small>Dieses Modell bleibt geladen. Andere installierte Modelle werden bei Bedarf seriell verwendet.</small></label>
+        </div>
+        <div class="notice hidden" id="inventory-unavailable">Der Bestand in WSL konnte nicht gelesen werden. Vorhandene Modelle werden beibehalten.</div>
+        <div class="panel hidden" id="windows-model-cleanup">
+          <h2>Abgewählte Modelle aus WSL entfernen</h2>
+          <div id="cleanup-choices"></div>
+          <label class="check-line hidden" id="cleanup-confirm-row"><input type="checkbox" id="cleanup_confirmed"><span>Die markierten Modelldateien nach erfolgreicher Installation endgültig entfernen.</span></label>
         </div>
         <div class="panel" id="remote-diar-panel">
           <h2 style="margin-top:0">Anderer Commander für Sprechertrennung <span class="hint">(optional)</span></h2>
@@ -477,6 +484,9 @@
   function syncConfig() {
     if (bootstrap.platform === 'windows') {
       for (const id of ['default_model','parallel_model','audio_cache','cache_directory','install_directory','sources']) config[id]=$('#'+id).value;
+      config.reanalysis_unload = $('#reanalysis_unload').value;
+      config.cleanup_models = $$('#cleanup-choices input:checked').map(input => input.value);
+      config.cleanup_confirmed = $('#cleanup_confirmed').checked;
       config.wsl_ram_gib=Number($('#wsl_ram_gib').value);
       for (const id of ['autostart','verify','verify_models','cleanup_staging','recheck_models']) config[id]=$('#'+id).checked;
     }
@@ -557,6 +567,9 @@
     show('#local-model-area', localLLM());
     show('#speech-options', includesServer() && config.server_role !== 'llm');
     const windows = bootstrap.platform === 'windows';
+    if (windows) renderWindowsCleanup();
+    show('#inventory-unavailable', windows && includesServer() && bootstrap.model_inventory_unavailable);
+    show('#reanalysis-policy', windows && localLLM() && windowsGpuRoles().length > 1);
     const localDiar = windows && windowsGpuRoles().includes('diar');
     show('#hf-token-field', windows ? localDiar : config.diarization);
     show('#diar-token-notice', localDiar && !config.hf_token.trim());
@@ -660,7 +673,37 @@
       else delete config.quality_models[quality];
       select.disabled=eligible.length < 2;
     }
-    if (bootstrap.platform === 'windows') { renderWindowsModelOptions(); renderGpuEstimate(); }
+    if (bootstrap.platform === 'windows') { renderWindowsModelOptions(); renderGpuEstimate(); renderWindowsCleanup(); }
+  }
+
+  function renderWindowsCleanup() {
+    const choices = $('#cleanup-choices');
+    const candidates = includesServer() ? bootstrap.models.filter(model => model.installed_bytes > 0 &&
+      !(localLLM() && config.selected_models.includes(model.id))) : [];
+    show('#windows-model-cleanup', candidates.length > 0);
+    const selection = JSON.stringify([config.mode, config.server_role, localLLM(), config.selected_models, candidates.map(model => model.id)]);
+    if (choices.dataset.selection === selection) return;
+    choices.dataset.selection = selection;
+    choices.replaceChildren();
+    config.cleanup_models = [];
+    config.cleanup_confirmed = false;
+    $('#cleanup_confirmed').checked = false;
+    show('#cleanup-confirm-row', false);
+    for (const model of candidates) {
+      const row = document.createElement('label');
+      row.className = 'check-line';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = model.id;
+      box.addEventListener('change', () => {
+        $('#cleanup_confirmed').checked = false;
+        syncConfig();
+        show('#cleanup-confirm-row', config.cleanup_models.length > 0);
+        validated = false;
+      });
+      row.append(box, document.createTextNode(model.label + ' · ' + modelSize(model.installed_bytes)));
+      choices.append(row);
+    }
   }
 
   function renderWindowsModelOptions() {
@@ -706,6 +749,7 @@
 
   function readInitialValues() {
     setRadio('mode', config.mode); setRadio('server_role', config.server_role); setRadio('connection_mode', config.connection_mode); setRadio('network', config.network); setRadio('memory_mode', config.memory_mode);
+    if (bootstrap.platform === 'windows') $('#reanalysis_unload').value = config.reanalysis_unload;
     $('#asr_model').value = config.asr_model || 'large-v3';
     $('#diarization_mode').value = config.diarization_mode || (config.memory_mode === 'parallel' ? 'resident' : 'serial');
     for (const id of ['t2med_url','commander_url','commander_token','listen_host','server_token','remote_llm_url','remote_llm_token','remote_diar_url','remote_diar_token','hf_token','prompt']) $('#' + id).value = config[id] || '';
@@ -1018,7 +1062,7 @@
         setText($('#diarization').closest('.switch-line').querySelector('small'), 'pyannote Community-1 · '+windowsModelSize(bootstrap.audio_models.pyannote));
         for(const id of ['wsl_ram_gib','audio_cache','cache_directory','install_directory','sources']) $('#'+id).value=config[id];
         for(const id of ['autostart','verify','verify_models','cleanup_staging','recheck_models']) $('#'+id).checked=config[id];
-        for(const id of ['default_model','parallel_model','gpu-asr','gpu-diar','gpu-llm','wsl_ram_gib','audio_cache','cache_directory','install_directory','sources','autostart','verify','verify_models','cleanup_staging','recheck_models']) $('#'+id).addEventListener('change',()=>{syncConfig();validated=false;});
+        for(const id of ['default_model','parallel_model','reanalysis_unload','cleanup_confirmed','gpu-asr','gpu-diar','gpu-llm','wsl_ram_gib','audio_cache','cache_directory','install_directory','sources','autostart','verify','verify_models','cleanup_staging','recheck_models']) $('#'+id).addEventListener('change',()=>{syncConfig();validated=false;});
       }
       if (bootstrap.mac_memory) {
         setText('#asr-model-field small', 'Large v3 verwendet MLX FP16, Turbo das kleinere 8-Bit-Modell.');
