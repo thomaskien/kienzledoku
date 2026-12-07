@@ -840,6 +840,7 @@ class SessionState(object):
         self.speech = None
         self.completed_event = threading.Event()
         self.document_revision = 0
+        self.review_revision = 0
         self.ui_process = None
         self.t2med_status = "checking"
         self.t2med_message = "T2med-Verbindung wird geprüft."
@@ -993,6 +994,8 @@ select, input, button { font:inherit; padding:8px 11px; border-radius:8px; }
 select, input { border:1px solid #c7c7cc; background:white; color:inherit; }
 button { border:0; background:#0071e3; color:white; cursor:pointer; font-weight:600; }
 button.secondary { background:#6e6e73; } button.subtle { background:#e8e8ed; color:#1d1d1f; }
+#write-button:disabled { background:#707078; opacity:1; }
+.review-confirmation { display:flex; align-items:center; gap:7px; }
 button:disabled { cursor:default; opacity:.45; }
 .button-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:9px; flex-wrap:nowrap; }
 .quality-control { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:8px 0; }
@@ -1117,6 +1120,8 @@ def page_html(state):
         else:
             options = ['<option value="auto"%s>Standard (%s)</option>' % (
                 ' selected' if selected_quality == 'auto' else '', html.escape(default_label))]
+            if profiles and profiles[0]['id'].startswith('@'):
+                options = []
             for profile in profiles:
                 options.append('<option value="%s"%s>%s</option>' % (
                     html.escape(profile['id'], quote=True),
@@ -1125,7 +1130,7 @@ def page_html(state):
             quality_control = (
                 '<div class="quality-control" id="processing-quality-control"><label for="processing-quality">Verarbeitung</label>'
                 '<select id="processing-quality" name="quality" aria-label="Verarbeitungsqualität"%s>%s</select>'
-                '<span class="small">Wird erst nach dem Ende der Aufnahme angewendet.</span></div>'
+                '</div>'
             ) % (' disabled' if not profiles else '', ''.join(options))
 
     status_notices = []
@@ -1261,9 +1266,12 @@ def page_html(state):
                     <datalist id="single-code-options"><option value="A"><option value="KI"><option value="AI"></datalist></div>
                   </div>
                 </details>
-                <div class="button-row"><span class="small">Die Übernahme schreibt direkt in T2med.</span>
-                  <button type="submit">In T2med übernehmen</button></div>
-              </form>""".format(csrf=html.escape(state.csrf), documentation_fields=documentation_fields,
+                <div class="button-row">
+                  <input type="hidden" name="review_revision" value="{revision}">
+                  <label class="small review-confirmation"><input type="checkbox" id="reviewed" name="reviewed" value="yes" autocomplete="off" required>
+                    Ich habe die Dokumentation überprüft und ggf. korrigiert: Alles ist korrekt.</label>
+                  <button id="write-button" type="submit" disabled>In T2med übernehmen</button></div>
+              </form>""".format(csrf=html.escape(state.csrf), documentation_fields=documentation_fields, revision=state.review_revision,
                             structured_selected=structured_selected, single_selected=single_selected,
                             single_code=html.escape(state.single_code))
         workspace = """
@@ -1498,6 +1506,18 @@ def page_html(state):
   window.addEventListener('kienzledoku-close-request', closeRequested);
   window.addEventListener('kienzledoku-audio-interrupted', () => fetch('/action', {{method:'POST', body:new URLSearchParams({{csrf, do:'speech_stop'}})}}));
   const initialRevision = {initial_revision};
+  const reviewed = document.getElementById('reviewed');
+  const writeButton = document.getElementById('write-button');
+  function clearReview() {{
+    if (reviewed) {{ reviewed.checked = false; writeButton.disabled = true; }}
+  }}
+  if (reviewed) {{
+    reviewed.addEventListener('change', () => {{ writeButton.disabled = !reviewed.checked; }});
+    window.addEventListener('pageshow', clearReview);
+    document.addEventListener('submit', event => {{
+      if (['speech_start', 'llm_regenerate'].includes(event.submitter?.value)) clearReview();
+    }});
+  }}
   {status_layout_script}
   function setServer(id, status, host) {{
     const badge = document.getElementById(id);
@@ -1520,7 +1540,10 @@ def page_html(state):
       const response = await fetch('/status', {{cache:'no-store'}});
       if (!response.ok) return;
       const data = await response.json();
-      if (data.status !== initialStatus || Number(data.document_revision || 0) !== initialRevision) {{
+      const reviewRevision = document.querySelector('input[name="review_revision"]');
+      if (data.status !== initialStatus || Number(data.document_revision || 0) !== initialRevision ||
+          (reviewRevision && String(data.review_revision) !== reviewRevision.value)) {{
+        clearReview();
         window.location.reload(); return;
       }}
       const message = document.getElementById('speech-message');
@@ -1556,12 +1579,11 @@ def page_html(state):
           const label = document.createElement('label'); label.htmlFor = 'processing-quality'; label.textContent = 'Verarbeitung';
           const select = document.createElement('select'); select.id = 'processing-quality'; select.name = 'quality'; select.setAttribute('aria-label', 'Verarbeitungsqualität');
           const defaultProfile = profiles.find(p => p.default) || profiles[0];
-          select.add(new Option('Standard (' + defaultProfile.label + ')', 'auto'));
+          if (!profiles[0].id.startsWith('@')) select.add(new Option('Standard (' + defaultProfile.label + ')', 'auto'));
           profiles.forEach(p => select.add(new Option(p.label, p.id)));
-          select.value = [...select.options].some(option => option.value === chosen) ? chosen : 'auto';
+          select.value = [...select.options].some(option => option.value === chosen) ? chosen : (profiles[0].id.startsWith('@') ? defaultProfile.id : 'auto');
           select.dataset.profiles = signature;
-          const hint = document.createElement('span'); hint.className = 'small'; hint.textContent = 'Wird erst nach dem Ende der Aufnahme angewendet.';
-          control.append(label, select, hint);
+          control.append(label, select);
         }}
         control.dataset.profiles = signature;
       }}
@@ -1829,6 +1851,7 @@ def make_handler(state):
                 with state.lock:
                     snapshot = state.speech.snapshot()
                     snapshot["document_revision"] = state.document_revision
+                    snapshot["review_revision"] = state.review_revision
                     snapshot["t2med_status"] = state.t2med_status
                     snapshot["t2med_host"] = state.t2med_host
                     snapshot["t2med_message"] = state.t2med_message
@@ -1903,6 +1926,7 @@ def make_handler(state):
                         state.encounter = state.client.get_encounter()
                         state.message = "Behandlungsfall geladen."
                     elif action == "speech_start":
+                        state.review_revision += 1
                         if state.patient is None:
                             raise ValueError("Bitte zuerst den Patienten laden/prüfen.")
                         audio_device = (form.get("audio_device") or [""])[0]
@@ -1917,6 +1941,7 @@ def make_handler(state):
                         state.speech.stop()
                         state.message = ""
                     elif action == "llm_regenerate":
+                        state.review_revision += 1
                         diarized_text = (form.get("diarized_text") or [""])[0]
                         state.speech.set_quality((form.get('quality') or [None])[0])
                         state.speech.regenerate(diarized_text)
@@ -1928,6 +1953,8 @@ def make_handler(state):
                             raise ValueError('Zuerst Aufnahme und Verarbeitung abschließen.')
                         if state.patient is None:
                             raise ValueError("Bitte zuerst den Patienten laden/prüfen.")
+                        if form.get("reviewed") != ["yes"] or form.get("review_revision") != [str(state.review_revision)]:
+                            raise ValueError("Bitte die aktuelle Dokumentation prüfen und die Bestätigung setzen.")
                         incoming = {
                             field: (form.get(field) or [""])[0]
                             for field in state.active_fields
@@ -2066,6 +2093,7 @@ def run_record_window(state, cfg, no_browser):
                 return
             state.documentation = normalize_documentation(document, state.active_fields)
             state.document_revision += 1
+            state.review_revision += 1
             state.message = "Spracherkennung abgeschlossen; Dokumentation zur Prüfung übernommen."
 
     state.speech = SpeechRecognitionManager(

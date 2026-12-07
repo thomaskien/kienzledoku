@@ -130,6 +130,7 @@ class BenchmarkTests(unittest.TestCase):
         runtime.fail_load.clear()
         with cmd._condition:cmd._baseline_retry_at=0;cmd._retry_at=0;cmd._condition.notify_all()
         eventually(lambda:cmd.benchmark_status(sid)['state']=='completed')
+        self.assertIsNone(cmd.benchmark_status(sid)['restoration_error'])
         self.assertEqual('basis',cmd.status()['loaded']['llm'])
 
     def test_raw_prompt_reaches_backend_without_rewriting(self):

@@ -21,6 +21,7 @@ def capabilities(commander):
         runtime_components=True, runtime_memory=True, benchmark_memory_statistics=True, completed_memory_sessions=32,
         hardware_inventory=True, current_temperatures=True, temperature_history=False,
         benchmark_control=True, benchmark_unavailable_reason=None,
+        benchmark_unload_diarization=not bool(cfg.remote_diar_url),
         benchmark_authentication='configured_commander_bearer_token' if cfg.auth_enabled else 'none',
         benchmark_roles=[r for r in cfg.enabled_roles if r=='asr' or (r=='llm' and not cfg.remote_llm_url)],
         benchmark_modes=['serial','parallel'], parallel_requires_approved_model_profile=True,
@@ -104,8 +105,9 @@ def dispatch(handler, path, post):
         return True,cmd.benchmark_job(session,path.removeprefix('/v1/benchmark/jobs/'))
     if post and path=='/v1/benchmark/session':
         value=handler._json()
-        if set(value)-{'model_id','mode','lease_seconds'} or 'model_id' not in value or 'mode' not in value:raise InvalidRequest()
-        return True,cmd.benchmark_begin(value['model_id'],value['mode'],value.get('lease_seconds',120))
+        if set(value)-{'model_id','mode','lease_seconds','unload_diarization'} or 'model_id' not in value or 'mode' not in value:raise InvalidRequest()
+        return True,cmd.benchmark_begin(value['model_id'],value['mode'],value.get('lease_seconds',120),
+                                        value.get('unload_diarization',False))
     if post and path in ('/v1/benchmark/session/keepalive','/v1/benchmark/session/end'):
         if handler._json():raise InvalidRequest()
         return True,(cmd.benchmark_keepalive(session) if path.endswith('/keepalive') else cmd.benchmark_end(session))

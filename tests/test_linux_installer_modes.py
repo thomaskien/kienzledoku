@@ -95,6 +95,54 @@ class LinuxModeTests(unittest.TestCase):
         self.assertEqual(['gemma12-q8','9b-q6','27b-q4'],cfg['Models'])
         self.assertEqual('9b-q6',cfg['QualityModels']['gruendlich'])
 
+    def test_release_19_profiles_through_installer_and_commander(self):
+        variants = {'bonsai2-27b-ptq1': ('prism',8192,False),
+                    'qwen4-35b-iq3-xxs': ('qwen4',32768,False),
+                    'qwen4-35b-iq4-xs': ('qwen4',32768,False),
+                    'qwen4-35b-q4-k-m-mtp': ('qwen4',32768,True)}
+        for active,(variant,context,mtp) in variants.items():
+            with self.subTest(active=active):
+                cfg,runtime,_,output,_ = self.ask_server(vram=8192,responses={
+                    'Zu installierende Modelle': ','.join(variants),
+                    'Sehr gründlich — aktives Modell': active})
+                spec = runtime.model('sehr_gruendlich')
+                self.assertEqual(cfg['QualityModels']['sehr_gruendlich'], active)
+                self.assertEqual((spec.runtime_variant,spec.context,spec.mtp),(variant,context,mtp))
+                args = model_command(runtime,spec,'sehr_gruendlich')
+                self.assertEqual(args[0],runtime.llama_binary+'-'+variant)
+                self.assertEqual(args[args.index('--reasoning')+1],'off')
+                self.assertFalse(json.loads(args[args.index('--chat-template-kwargs')+1])['enable_thinking'])
+                self.assertEqual('--spec-type' in args,mtp)
+                if mtp:
+                    self.assertEqual(args[args.index('--spec-type')+1],'draft-mtp')
+                    self.assertEqual(args[args.index('--spec-draft-n-max')+1],'3')
+                if variant == 'qwen4':
+                    self.assertIn('per_layer_token_embd=CPU',args)
+                    self.assertIn('00001-of-00002.gguf',spec.path)
+                    self.assertIn('ÜBERSTEIGT den physischen VRAM',output)
+                item = linux_cli.native_catalog(ROOT/'server-windows')[active]
+                self.assertEqual(len(item['files']),2 if variant=='qwen4' else 1)
+                for entry in item['files']:
+                    self.assertIn('/resolve/'+item['revision']+'/',entry['url'])
+                    self.assertRegex(entry['sha256'],r'^[0-9a-f]{64}$')
+                with mock.patch.object(install_server,'ROOT',ROOT/'server-windows'), mock.patch.object(install_server,'build_llama') as build:
+                    install_server.build_selected_llama(cfg, {'compute_capability':'8.6'})
+                    self.assertEqual([call.args[1] for call in build.call_args_list],['prism','qwen4'])
+
+    def test_qwen4_vram_recommendation_on_24_gb(self):
+        iq4 = 'qwen4-35b-iq4-xs'
+        mtp = 'qwen4-35b-q4-k-m-mtp'
+        cfg,_,_,output,_ = self.ask_server(vram=24576, responses={
+            'Zu installierende Modelle': iq4+','+mtp,
+            'Sehr gründlich — aktives Modell': mtp})
+        iq4_line, = [line for line in output.splitlines() if line.startswith(iq4+' —')]
+        mtp_line, = [line for line in output.splitlines() if line.startswith(mtp+' —')]
+        self.assertIn('19714 MiB',iq4_line)
+        self.assertNotIn('>24 GB',iq4_line)
+        self.assertIn('>24 GB VRAM empfohlen',mtp_line)
+        self.assertIn('23590 MiB',mtp_line)
+        self.assertEqual(cfg['QualityModels']['sehr_gruendlich'],mtp)
+
     def test_oversized_models_are_marked_and_remain_selectable(self):
         cfg,runtime,_,output,_=self.ask_server(vram=4096, responses={
             'Zu installierende Modelle':'gemma12-q8','Modellbetrieb:':'parallel','Whisper-Modell':'large-v3'})

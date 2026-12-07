@@ -1,4 +1,22 @@
-# kienzledoku 1.8.10 für Ubuntu 24.04/26.04 x86_64
+# kienzledoku 1.9.2 für Ubuntu 24.04/26.04 x86_64
+
+## Neu in 1.9.2
+
+- Record zeigt Qualitätsstufe und Modellname für jedes installierte LLM. Eine neue Aufnahme beginnt mit dem residenten Modell. Über „Neu zusammenfassen“ lässt sich dasselbe Transkript mit einem anderen Modell vergleichen.
+- Bei einer Nachanalyse misst der Commander nach dem Entladen des bisherigen LLM den freien Speicher auf der Ziel-GPU. Der Richtwert des neuen Modells plus 1.024 MiB Reserve entscheidet, ob Audio-Modelle auf dieser GPU Platz machen. Alternativ lässt sich beim Installieren „bei jedem Modellwechsel“ wählen.
+- Für pyannote stehen „Immer im Grafikspeicher halten“, „Gemeinsam mit Whisper laden und entladen“ und „Nur zur Sprechertrennung laden“ zur Wahl.
+- KienzleBench 1.4 liegt bei. Die Checkbox „pyannote für den Benchmark entladen“ gilt bis zum Ende oder Ablauf der jeweiligen Sitzung. Der Commander meldet das Entladen und die Wiederherstellung.
+- Bei der Installation können abgewählte LLM-Dateien nach Einzelwahl und Bestätigung von der Festplatte entfernt werden. Der Installer prüft die Dateien und schützt gemeinsam benötigte Modellteile.
+
+Unter „Sehr gründlich“ steht zusätzlich Qwen4 35B-A3B UD-IQ4_XS ohne MTP zur Wahl (32.768 Token, gemessene Prozessspitze 19.714 MiB im Kontexttest). Für UD-Q4_K_M mit MTP empfiehlt der Installer mehr als 24 GB Grafikspeicher. Die Auswahl ist auf kleineren Karten weiterhin möglich.
+
+## Neu in 1.9
+
+Beim Aufruf aus T2med fordert Record den Vordergrund an und gibt der Dokumentation den Tastaturfokus. Unter Wayland verwendet Record das Aktivierungstoken des aufrufenden Desktops.
+
+Vor der Übernahme in T2med die Dokumentation prüfen, bei Bedarf korrigieren und das Kontrollkästchen bestätigen. Bei „Aufnahme fortsetzen“ und „Neu zusammenfassen“ ist eine neue Bestätigung erforderlich.
+
+Für „Sehr gründlich“ stehen drei weitere Modelle zur Wahl. Bonsai 2 27B PTQ1_0 läuft ohne Thinking mit 8.192 Token Kontext. Qwen4 35B-A3B UD-IQ3_XXS läuft ohne MTP, UD-Q4_K_M mit integriertem MTP. Beide Qwen4-Profile verwenden 32.768 Token. Der Installer lädt bei Qwen4 beide GGUF-Teile und baut die zur Auswahl passende CUDA-Laufzeit. Die VRAM-Angaben beziehen sich auf die gemessene Prozessspitze des einzelnen LLM. [VRAM-Rechner und Messungen](https://kienzledoku.de/benchmarks.html#vram)
 
 Das Archiv entpacken, ein Terminal im entpackten Ordner öffnen und ausführen:
 
@@ -69,7 +87,7 @@ Der Commander läuft als systemd-Dienst. Den Status zeigt
 T2med-Aktivierung: **Drittanbieter-Zugriffe verwalten → Per Produktcode aktivieren →
 Produktcode `kienzledoku` eingeben und bestätigen**. Danach erscheint
 **Dr. Thomas Kienzle - KienzleDoku** mit einem **grünen Statuspunkt**.
-Das Linux-Paket 1.8.10 enthält den endgültigen Hersteller-Key in kompilierten
+Das Linux-Paket 1.9.2 enthält den endgültigen Hersteller-Key in kompilierten
 Binärdateien. Für die URL den aktivierten **KienzleDoku**-Eintrag verwenden.
 Öffentliche Quellcode-Builds ohne privaten Build-Eingang verwenden weiterhin den Demo-Key. Die verlinkte GitHub-Anleitung zeigt alle Schritte mit Bildern.
 
@@ -129,7 +147,7 @@ Ab Linux 1.8.10 richtet der Installer für Client, Server und kombinierte
 Installationen den Shell-Befehl `kienzlebench` ein. Er funktioniert aus jedem
 Verzeichnis. Im Record-Client öffnet **Einstellungen → KienzleBench starten**
 dieselbe Browseroberfläche. Mit `kienzlebench -version` lässt sich die
-beigelegte Version 1.3 prüfen.
+beigelegte Version 1.4 prüfen.
 
 Beim Start über SSH gibt `kienzlebench -no-open -stay` eine lokale URL aus.
 Leiten Sie den darin angezeigten Port per SSH auf Ihren Arbeitsplatz weiter

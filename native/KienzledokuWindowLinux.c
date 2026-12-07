@@ -1,5 +1,11 @@
 #include <gtk/gtk.h>
 #include <webkit/webkit.h>
+#ifdef GDK_WINDOWING_X11
+#include <gdk/x11/gdkx.h>
+#endif
+#ifdef GDK_WINDOWING_WAYLAND
+#include <gdk/wayland/gdkwayland.h>
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -7,6 +13,8 @@
 typedef struct {
     const char *start_uri;
     int start_port;
+    char *activation_token;
+    char *startup_id;
 } KienzledokuWindowData;
 
 static gboolean
@@ -105,7 +113,7 @@ activate(GtkApplication *application, gpointer user_data)
 {
     KienzledokuWindowData *data = user_data;
     GtkWidget *window = gtk_application_window_new(application);
-    gtk_window_set_title(GTK_WINDOW(window), "kienzledoku record 1.8.10");
+    gtk_window_set_title(GTK_WINDOW(window), "kienzledoku record 1.9.2");
     gtk_window_set_default_size(GTK_WINDOW(window), 1280, 850);
     gtk_window_set_icon_name(GTK_WINDOW(window), "kienzledoku-record");
     gtk_widget_set_size_request(window, 1100, 600);
@@ -121,7 +129,7 @@ activate(GtkApplication *application, gpointer user_data)
     WebKitSettings *settings =
         webkit_web_view_get_settings(WEBKIT_WEB_VIEW(web_view));
     webkit_settings_set_user_agent(
-        settings, "kienzledoku-record/1.8.10");
+        settings, "kienzledoku-record/1.9.2");
     webkit_settings_set_enable_developer_extras(settings, FALSE);
 
     g_signal_connect(
@@ -131,7 +139,34 @@ activate(GtkApplication *application, gpointer user_data)
 
     gtk_window_set_child(GTK_WINDOW(window), web_view);
     webkit_web_view_load_uri(WEBKIT_WEB_VIEW(web_view), data->start_uri);
+    /* Connect and the Python session pass the original desktop launch context through. */
+    const char *id = data->startup_id;
+#ifdef GDK_WINDOWING_WAYLAND
+    if (GDK_IS_WAYLAND_DISPLAY(gtk_widget_get_display(window)) && data->activation_token)
+        id = data->activation_token;
+#endif
+#ifdef GDK_WINDOWING_X11
+    /* GTK 4.18 deprecated its X11 backend. Keep the timestamp fallback on X11 builds. */
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+#endif
+    if (id && *id) {
+        gtk_window_set_startup_id(GTK_WINDOW(window), id);
+    }
+#ifdef GDK_WINDOWING_X11
+    else if (GDK_IS_X11_DISPLAY(gtk_widget_get_display(window))) {
+        /* Direct protocol launches can lack startup notification on X11. */
+        gtk_widget_realize(window);
+        GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(window));
+        guint32 timestamp = gdk_x11_get_server_time(surface);
+        char startup_id[32];
+        g_snprintf(startup_id, sizeof(startup_id), "_TIME%u", timestamp);
+        gtk_window_set_startup_id(GTK_WINDOW(window), startup_id);
+    }
+    G_GNUC_END_IGNORE_DEPRECATIONS
+#endif
+    gtk_window_set_focus(GTK_WINDOW(window), web_view);
     gtk_window_present(GTK_WINDOW(window));
+    gtk_widget_grab_focus(web_view);
 }
 
 int
@@ -172,6 +207,8 @@ main(int argc, char **argv)
     KienzledokuWindowData data = {
         .start_uri = private_uri,
         .start_port = port,
+        .activation_token = g_strdup(g_getenv("XDG_ACTIVATION_TOKEN")),
+        .startup_id = g_strdup(g_getenv("DESKTOP_STARTUP_ID")),
     };
     GtkApplication *application = gtk_application_new(
         "de.kienzledoku.app",
@@ -179,5 +216,7 @@ main(int argc, char **argv)
     g_signal_connect(application, "activate", G_CALLBACK(activate), &data);
     int status = g_application_run(G_APPLICATION(application), 1, argv);
     g_object_unref(application);
+    g_free(data.activation_token);
+    g_free(data.startup_id);
     return status;
 }

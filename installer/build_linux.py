@@ -24,10 +24,10 @@ from installer.product_key_build import ProductKeyBuild
 def stamp_linux_versions(payload):
     # These sources are also shipped by other platforms with their own releases.
     fields = {
-        'kienzledoku_config.py': r"(?m)^RECORD_VERSION = '(\d+\.\d+\.\d+)'$",
-        'server-windows/linux/runtime/kienzledoku_commander/benchmark.py': r"(?m)^VERSION = '(\d+\.\d+\.\d+)'$",
-        'kienzledoku_linux_runtime.py': r"'kienzledoku-installer/(\d+\.\d+\.\d+)'",
-        'server-windows/linux/kienzledoku_linux_runtime.py': r"'kienzledoku-installer/(\d+\.\d+\.\d+)'",
+        'kienzledoku_config.py': r"(?m)^RECORD_VERSION = '(\d+\.\d+(?:\.\d+)?)'$",
+        'server-windows/linux/runtime/kienzledoku_commander/benchmark.py': r"(?m)^VERSION = '(\d+\.\d+(?:\.\d+)?)'$",
+        'kienzledoku_linux_runtime.py': r"'kienzledoku-installer/(\d+\.\d+(?:\.\d+)?)'",
+        'server-windows/linux/kienzledoku_linux_runtime.py': r"'kienzledoku-installer/(\d+\.\d+(?:\.\d+)?)'",
     }
     for name, pattern in fields.items():
         path = payload / name

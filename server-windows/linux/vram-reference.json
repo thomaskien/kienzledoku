@@ -2,6 +2,7 @@
   "27b-q4": 16804,
   "9b-q4": 6460,
   "9b-q6": 7914,
+  "bonsai2-27b-ptq1": 6142,
   "gemma-e2b-qat-q4": 1690,
   "gemma12-q8": 13066,
   "gemma12-qat-q4": 7636,
@@ -9,6 +10,9 @@
   "gemma4-e4b-qat-q4": 3224,
   "large-v3": 2828,
   "pyannote": 2332,
+  "qwen4-35b-iq3-xxs": 16728,
+  "qwen4-35b-iq4-xs": 19714,
+  "qwen4-35b-q4-k-m-mtp": 23590,
   "qwen4-q4": 3722,
   "turbo-int8": 1456
 }

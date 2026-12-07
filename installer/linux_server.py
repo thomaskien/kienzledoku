@@ -36,7 +36,7 @@ def model_request(entry,token):
     if not huggingface and not (entry.get('path')=='whisper/large-v3.pt' and url==whisper_url
                                 and len(sha)==64 and all(c in '0123456789abcdef' for c in sha)):
         raise ValueError('Unerwartete Modellquelle.')
-    headers={'User-Agent':'kienzledoku-installer/1.8.10'}
+    headers={'User-Agent':'kienzledoku-installer/1.9.2'}
     if huggingface and token:headers['Authorization']='Bearer '+token
     return urllib.request.Request(url,headers=headers)
 
@@ -76,6 +76,7 @@ def main():
     args=parser.parse_args()
     if os.geteuid()!=0 or os.environ.get('WSL_DISTRO_NAME'): raise ValueError('Nur über den nativen Ubuntu-Installer mit sudo starten.')
     cfg=json.loads(args.config.read_text());hf=args.hf_token_file.read_text().strip();token=args.token_file.read_text().strip();remote=args.remote_token_file.read_text().strip();remote_diar=args.remote_diar_token_file.read_text().strip()
+    remove = cfg.pop('RemoveModels', [])  # One installation only. Never persist deletion requests.
     release=Path('/etc/os-release').read_text()
     sys.path.insert(0,str(args.source))
     from kienzledoku_linux_runtime import ubuntu_version
@@ -96,8 +97,9 @@ def main():
             replace_tree(staged,target,'install_server.py')
         sys.path.insert(0,str(target));import install_server as engine
         hw=engine.selected_hardware(cfg);engine.validate_config(cfg,hw['vram_mib'])
-        catalog = engine.catalog()
-        entries=[entry for key in cfg['Models'] for entry in catalog[key]['files']]
+        from model_cleanup import cleanup_files, remove_models
+        cleanup_files(engine.catalog(cfg),cfg['Models'],remove)
+        entries=[entry for key in cfg['Models'] for entry in engine.catalog(cfg)[key]['files']]
         entries+=engine.audio_files(cfg)
         for entry in entries:
             relative=Path(entry['path'])
@@ -109,7 +111,7 @@ def main():
         engine.prepare_host();engine.import_models(cfg)
         engine.install_audio(cfg, whisper_vad_patch=args.source/'linux/whisper-kienzlefon-vad.patch')
         if engine.local_role(cfg, 'llm'):
-            engine.build_llama(hw)
+            engine.build_selected_llama(cfg, hw)
         existing=engine.CONFIG/'token.env'
         if cfg['AuthEnabled']:
             if not token and existing.is_file(): token=existing.read_text().splitlines()[0].split('=',1)[1]
@@ -127,5 +129,6 @@ def main():
         start_unit(engine.UNITS[0],restart=True)
         subprocess.run([sys.executable,str(target/'control.py'),'start'],check=True)
         subprocess.run(['/usr/bin/python3', str(args.source/'linux/install_bench.py'), 'install', 'server'], check=True)
+        remove_models(engine.BASE/'models',engine.catalog(cfg),cfg['Models'],remove)
         print('Commander installiert. Status: systemctl status kienzledoku-commander',flush=True)
 if __name__=='__main__': main()

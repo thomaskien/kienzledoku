@@ -19,14 +19,15 @@ from kienzledoku_product_key import production_build
 from installer.linux_uninstall import Uninstaller
 from kienzledoku_linux_runtime import ubuntu_version
 sys.path.insert(0, str(ROOT/'server-windows/linux'))
-from native_gpu import gpu_inventory, local_role, primary_gpu
+from model_cleanup import cleanup_prompt
+from native_gpu import gpu_inventory, local_role, native_catalog, primary_gpu
 
 VERSION=(ROOT/'linux/VERSION').read_text().strip()
 VRAM_CALCULATOR='https://kienzledoku.de/benchmarks.html#vram'
 GPU_ROLES={'asr':'Whisper', 'diar':'pyannote', 'llm':'LLM'}
 GRADES=('basis','gruendlich','sehr_gruendlich')
 GRADE_LABELS={'basis':'Basis','gruendlich':'Gründlich','sehr_gruendlich':'Sehr gründlich'}
-DIARIZATION_MODES={'resident':'Immer geladen','with_asr':'Zusammen mit Whisper','serial':'Seriell – nach Whisper, vor dem LLM'}
+DIARIZATION_MODES={'resident':'Immer im Grafikspeicher halten','with_asr':'Gemeinsam mit Whisper laden und entladen','serial':'Nur zur Sprechertrennung laden'}
 DEFAULTS=dict(basis='qwen4-q4',gruendlich='gemma12-q8',sehr_gruendlich='27b-q4')
 FIELDS=('anamnese','befund','ekg','sonografie','therapie','prozedere','notiz')
 DOCS='https://github.com/thomaskien/kienzledoku#t2med-einrichten-und-verwenden'
@@ -177,7 +178,7 @@ def prompt_edit(value):
 
 def server_answers():
     previous=previous_server_settings()
-    catalog=json.loads((ROOT/'server-windows/models.json').read_text())
+    catalog=native_catalog(ROOT/'server-windows')
     reference=json.loads((ROOT/'server-windows/linux/vram-reference.json').read_text())
     print('\nLokaler Server: NVIDIA Turing (GTX 16 / RTX 20) oder neuer, ab 4 GB VRAM.')
     role=ask('Serverdienste: full / asr / llm / llm_diar / diar',previous.get('ServerRole','full'))
@@ -216,7 +217,13 @@ def server_answers():
                 chosen=ask(label+' — aktives Modell ('+', '.join(options)+')',saved if saved in options else options[0])
                 if chosen in options: mapping[grade]=chosen;break
                 print('Bitte eine der oben für '+label+' angezeigten Modell-IDs wählen.')
+    remove = cleanup_prompt(Path('/opt/kienzledoku-server/models'), catalog, selected, yes)
     parallel=operating_answers(catalog,selected,previous)
+    reanalysis = previous.get('ReanalysisUnload', 'if_needed')
+    if 'llm' in assignments and ('asr' in assignments or 'diar' in assignments):
+        always = yes('Bei jeder Nachanalyse mit einem anderen LLM Audio-Modelle gemäß Betriebsart entladen? '
+                     '(Nein = nur bei knappem Grafikspeicher)', reanalysis == 'always')
+        reanalysis = 'always' if always else 'if_needed'
     on_demand=previous.get('AsrOnDemand',True)
     if 'asr' in assignments:
         on_demand=yes('Whisper erst bei Bedarf laden?',on_demand)
@@ -270,8 +277,10 @@ def server_answers():
     if default_model not in mapping.values():default_model=next(iter(mapping.values()),'')
     cfg=dict(Version=VERSION,ServerRole=role,AsrModel=asr_model or 'large-v3',RemoteDiarUrl=remote_diar,Models=selected,DefaultModel=default_model,QualityModels=mapping,
         Profiles={k:dict(Mode='parallel' if k==parallel else 'serial') for k in selected},ParallelModel=parallel,AudioCache=previous.get('AudioCache','ram'),WslRamGiB=budget,
-        GpuUuids=assignments,GpuIndex=gpu_index,EnabledFields=fields,PromptText=prompt,AuthEnabled=auth,AsrOnDemand=on_demand,DiarizationMode=diarization_mode,RemoteLlmUrl=remote,
+        ReanalysisUnload=reanalysis,GpuUuids=assignments,GpuIndex=gpu_index,EnabledFields=fields,PromptText=prompt,AuthEnabled=auth,AsrOnDemand=on_demand,DiarizationMode=diarization_mode,RemoteLlmUrl=remote,
         VerifyModelFiles=previous.get('VerifyModelFiles',True),ForceModelVerification=False)
+    if remove:
+        cfg['RemoveModels'] = remove
     for key in selected:
         if budget<catalog[key].get('ram_audio_min_wsl_gib',0): cfg['AudioCache']='disk'
     cfg['NativeBind']='0.0.0.0' if yes('Commander im lokalen Netzwerk anbieten?',previous.get('NativeBind')=='0.0.0.0') else '127.0.0.1'
@@ -303,7 +312,7 @@ def configure_client(local,token):
 
 def self_test():
     required=['kienzledoku.py','installer/linux_server.py','installer/linux_uninstall.py','linux/install_client.sh','server-windows/linux/install_server.py','server-windows/models.json','prompt_documentation.txt','native/KienzledokuWindowLinux.c','build_native_window_linux.sh']
-    required += ['server-windows/linux/native_gpu.py',
+    required += ['server-windows/linux/native-models.json','server-windows/linux/native_gpu.py',
                  'server-windows/linux/vram-reference.json','server-windows/linux/runtime/turbo_asr.py']
     for name in required:
         if not (ROOT/name).is_file(): raise ValueError('Datei fehlt: '+name)

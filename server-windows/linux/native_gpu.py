@@ -1,7 +1,9 @@
 """Physical NVIDIA adapters selected by the native Ubuntu installer."""
 import csv
+import json
 import re
 import subprocess
+from pathlib import Path
 
 
 def enabled_roles(cfg):
@@ -42,3 +44,8 @@ def gpu_inventory():
 def primary_gpu(cfg):
     mapping = cfg.get('GpuUuids', {})
     return next((mapping[r] for r in ('llm', 'asr', 'diar') if r in mapping), None)
+
+
+def native_catalog(root):
+    return {**json.loads((root/'models.json').read_text()),
+            **json.loads((Path(__file__).with_name('native-models.json')).read_text())}

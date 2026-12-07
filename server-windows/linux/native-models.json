@@ -1,0 +1,170 @@
+{
+  "gemma4-e4b-qat-q4": {
+    "label": "Gemma 4 E4B QAT Q4_0",
+    "quality": "gemma4_e4b_qat_q4",
+    "grade": "basis",
+    "repository": "google/gemma-4-E4B-it-qat-q4_0-gguf",
+    "revision": "4b4a2c1d584be7264f87aac328a1bc739ce81b6c",
+    "files": [
+      {
+        "filename": "gemma-4-E4B_q4_0-it.gguf",
+        "path": "gemma4-e4b-qat-q4/gemma-4-E4B_q4_0-it.gguf",
+        "bytes": 5154941280,
+        "sha256": "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee",
+        "url": "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf",
+        "gated": false
+      }
+    ],
+    "profile": {
+      "context": 8192,
+      "slots": 1,
+      "kv": "q8_0",
+      "backend": "llama.cpp",
+      "gpu_layers": 999,
+      "batch": 256,
+      "ubatch": 64
+    },
+    "fallbacks": []
+  },
+  "bonsai2-27b-ptq1": {
+    "label": "Bonsai 2 27B PTQ1_0 · ohne Thinking",
+    "quality": "bonsai2_27b_ptq1",
+    "grade": "sehr_gruendlich",
+    "repository": "prism-ml/Ternary-Bonsai-2-27B-gguf",
+    "revision": "839bd57023c1558945afea70a74fa83c054f35f9",
+    "files": [
+      {
+        "filename": "Ternary-Bonsai-2-27B-PTQ1_0.gguf",
+        "path": "bonsai2-27b-ptq1/Ternary-Bonsai-2-27B-PTQ1_0.gguf",
+        "bytes": 5946648928,
+        "sha256": "53107f530aa52eb00912263ab1ee29bd199261c87cd7b4ad4ca1318c1fe33ee3",
+        "url": "https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf/resolve/839bd57023c1558945afea70a74fa83c054f35f9/Ternary-Bonsai-2-27B-PTQ1_0.gguf",
+        "gated": false
+      }
+    ],
+    "profile": {
+      "context": 8192,
+      "slots": 1,
+      "kv": "q8_0",
+      "backend": "llama.cpp",
+      "gpu_layers": 999,
+      "runtime_variant": "prism"
+    },
+    "fallbacks": [
+      "gruendlich",
+      "basis"
+    ]
+  },
+  "qwen4-35b-iq3-xxs": {
+    "label": "Qwen4 35B-A3B UD-IQ3_XXS · ohne MTP",
+    "quality": "qwen4_35b_iq3_xxs",
+    "grade": "sehr_gruendlich",
+    "repository": "unsloth/Qwen4-35B-A3B-GGUF",
+    "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+    "files": [
+      {
+        "filename": "Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
+        "path": "qwen4-35b-iq3-xxs/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
+        "bytes": 17214963808,
+        "sha256": "5dd9d1b30830d9573649aa1d2d2e5a6533e2f6c8eba27bd6e042c6a2adb50ecb",
+        "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
+        "gated": false
+      },
+      {
+        "filename": "Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
+        "path": "qwen4-35b-iq3-xxs/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
+        "bytes": 11520258240,
+        "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+        "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
+        "gated": false
+      }
+    ],
+    "profile": {
+      "context": 32768,
+      "slots": 1,
+      "kv": "q8_0",
+      "backend": "llama.cpp",
+      "gpu_layers": 999,
+      "runtime_variant": "qwen4"
+    },
+    "fallbacks": [
+      "gruendlich",
+      "basis"
+    ]
+  },
+  "qwen4-35b-iq4-xs": {
+    "label": "Qwen4 35B-A3B UD-IQ4_XS · ohne MTP",
+    "quality": "qwen4_35b_iq4_xs",
+    "grade": "sehr_gruendlich",
+    "repository": "unsloth/Qwen4-35B-A3B-GGUF",
+    "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+    "files": [
+      {
+        "filename": "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+        "path": "qwen4-35b-iq4-xs/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+        "bytes": 20516282464,
+        "sha256": "513d029c8c267ee07c9d6742dd9958629bb73d4046604524ce3a6734b813120c",
+        "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+        "gated": false
+      },
+      {
+        "filename": "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+        "path": "qwen4-35b-iq4-xs/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+        "bytes": 11520258240,
+        "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+        "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+        "gated": false
+      }
+    ],
+    "profile": {
+      "context": 32768,
+      "slots": 1,
+      "kv": "q8_0",
+      "backend": "llama.cpp",
+      "gpu_layers": 999,
+      "runtime_variant": "qwen4"
+    },
+    "fallbacks": [
+      "gruendlich",
+      "basis"
+    ]
+  },
+  "qwen4-35b-q4-k-m-mtp": {
+    "label": "Qwen4 35B-A3B UD-Q4_K_M · mit MTP · >24 GB VRAM empfohlen",
+    "quality": "qwen4_35b_q4_k_m_mtp",
+    "grade": "sehr_gruendlich",
+    "repository": "unsloth/Qwen4-35B-A3B-GGUF",
+    "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+    "files": [
+      {
+        "filename": "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+        "path": "qwen4-35b-q4-k-m-mtp/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+        "bytes": 23664328800,
+        "sha256": "e726deb276e49404c7f4c9f9b095755f658504fc7a2debd81c23f50be45f7d76",
+        "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+        "gated": false
+      },
+      {
+        "filename": "Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+        "path": "qwen4-35b-q4-k-m-mtp/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+        "bytes": 11520258240,
+        "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+        "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+        "gated": false
+      }
+    ],
+    "profile": {
+      "context": 32768,
+      "slots": 1,
+      "kv": "q8_0",
+      "backend": "llama.cpp",
+      "gpu_layers": 999,
+      "runtime_variant": "qwen4",
+      "mtp": true
+    },
+    "fallbacks": [
+      "gruendlich",
+      "basis"
+    ]
+  }
+}

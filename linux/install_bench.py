@@ -8,8 +8,8 @@ import re
 import shutil
 import tempfile
 
-NAME = 'Kienzlebench-1.3-Linux'
-SHA256 = 'a26a9f54e9a79fa9ad09e53ebeb7f506e4579d635dac9c498c4e6c2d89f6ed51'
+NAME = 'Kienzlebench-1.4-Linux'
+SHA256 = '0f44d1b4aaa7a27390f4ed98b94b9b446d9b7d1d2dfd5cc3bd417addb25c7589'
 PREFIX = Path('/usr/local')
 
 
@@ -61,7 +61,7 @@ def register(action, owner, source, prefix=PREFIX):
             return
         binary = source/NAME
         if not binary.is_file():
-            binary = source/'bundled/kienzlebench'/NAME
+            binary = source/'bundled/kienzlebench/linux'/NAME
         owners.mkdir(parents=True, exist_ok=True)
         folder.chmod(0o755)
         owners.chmod(0o755)
