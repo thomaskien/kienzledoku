@@ -17,7 +17,7 @@ Gesprächsgrafik. Dadurch zeigen Homepage und GitHub dieselben Bilder. Die
 Startseite erhält ein eigenes Stylesheet, das andere Seiten nicht verändert.
 YouTube-Player werden weiterhin erst beim Anklicken geladen.
 
-Die drei neuen Videovorschaubilder stammen von den zugehörigen öffentlichen
+Die Videovorschaubilder stammen von den zugehörigen öffentlichen
 YouTube-Videos des Projektbetreibers. Die Aufnahme-Screenshots hat der Betreiber
 für diese Verwendung bereitgestellt; sie werden ohne Bildbearbeitung übernommen.
 
