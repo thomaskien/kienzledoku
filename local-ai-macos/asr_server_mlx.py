@@ -9,6 +9,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import time
 import wave
@@ -26,6 +27,12 @@ MAX_BYTES = int(os.environ.get("KIENZLEDOKU_ASR_MAX_BYTES", str(256 * 1024 * 102
 # „Mehrsprachig“ in Record. Liste und Schwelle stehen ebenso in server-windows/linux/runtime/turbo_asr.py.
 MULTILINGUAL_LANGUAGES = ("en", "fr", "it", "es", "pl", "ro", "ru", "uk", "tr", "ar")
 MULTILINGUAL_MIN_PROBABILITY = 0.95
+# Ohne Einheit schreibt Whisper „400 zweimal täglich“ als „402 mal täglich“. Getrennt wird nur, was als Häufigkeit
+# unmöglich ist: ab 101 mit 0 und 1 bis 4 am Ende oder „2,52 mal“. Regel ebenso in server-windows/linux/runtime/turbo_asr.py.
+MERGED_DOSE = re.compile(
+    r"(?<![\d.,])(?:(\d{1,2}|\d\.\d)0([1-4])|(\d{1,2},\d)([1-4]))\s*-?\s*mal\b"
+    r"(?=\s*(?:am\s+Tag|pro\s+Tag|täglich|tgl\b))", re.I)
+TIMES = {"1": "einmal", "2": "zweimal", "3": "dreimal", "4": "viermal"}
 
 RUNTIME: dict[str, object] = {}
 
@@ -110,7 +117,45 @@ def pcm16_mono_16k(wav_bytes: bytes):
     return audio, duration
 
 
+def dose_and_times(match) -> tuple[str, str]:
+    if match[1]:
+        return match[1] + "00", TIMES[match[2]]
+    return match[3], TIMES[match[4]]
+
+
+def split_merged_doses(text: str) -> str:
+    return MERGED_DOSE.sub(lambda match: " ".join(dose_and_times(match)), text)
+
+
+def split_merged_dose_words(words: list[dict]) -> list[dict]:
+    """Wie split_merged_doses, aber in der Wortliste. Die Zeiten der Wörter bleiben erhalten."""
+    for match in reversed(list(MERGED_DOSE.finditer("".join(word["word"] for word in words)))):
+        dose, times = dose_and_times(match)
+        position = 0
+        first = last = None
+        for index, word in enumerate(words):
+            following = position + len(word["word"])
+            if first is None and match.start() < following:
+                first = index
+                before = word["word"][:match.start() - position]
+            if match.end() <= following:
+                last = index
+                after = word["word"][match.end() - position:]
+                break
+            position = following
+        if first == last:
+            words[first] = dict(words[first], word=before + dose + " " + times + after)
+        else:
+            words[first:last + 1] = [dict(words[first], word=before + dose),
+                                     dict(words[last], word=" " + times + after)]
+    return words
+
+
 def normalize_result(result: dict, processing_seconds: float, duration: float, *, nested_words=False) -> dict:
+    language = str(result.get("language") or "de")
+    text = str(result.get("text") or "").strip()
+    if language == "de":
+        text = split_merged_doses(text)
     segments = []
     words = []
     for source_segment in result.get("segments") or []:
@@ -120,8 +165,7 @@ def normalize_result(result: dict, processing_seconds: float, duration: float, *
             "text": str(source_segment.get("text") or "").strip(),
         }
         segments.append(segment)
-        if nested_words:
-            segment["words"] = []
+        found = []
         for source_word in source_segment.get("words") or []:
             word = {
                 "start": float(source_word.get("start", 0.0)),
@@ -131,12 +175,16 @@ def normalize_result(result: dict, processing_seconds: float, duration: float, *
             probability = source_word.get("probability")
             if isinstance(probability, (int, float)):
                 word["probability"] = float(probability)
-            words.append(word)
-            if nested_words:
-                segment["words"].append(word)
+            found.append(word)
+        if language == "de":
+            segment["text"] = split_merged_doses(segment["text"])
+            found = split_merged_dose_words(found)
+        words.extend(found)
+        if nested_words:
+            segment["words"] = found
     return {
-        "text": str(result.get("text") or "").strip(),
-        "language": str(result.get("language") or "de"),
+        "text": text,
+        "language": language,
         "segments": segments,
         "words": words,
         "processing_seconds": processing_seconds,

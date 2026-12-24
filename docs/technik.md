@@ -115,6 +115,14 @@ Datei, ergänzt der Commander die vorhandene Vorlage um die Übersetzungsanweisu
 Beide Profile erhalten denselben technischen Vertrag für die gewählten
 JSON-Felder. Bei verteiltem Betrieb liefert der LLM-Commander die Prompts.
 
+Ohne Einheit schreibt Whisper „400 zweimal täglich“ oft als „402 mal täglich“. Bei
+deutschen Abschnitten trennt die Spracherkennung Dosis und Häufigkeit deshalb wieder,
+in `text`, `segments` und `words`. Das gilt nur vor „am Tag“, „pro Tag“, „täglich“ oder
+„tgl“ und nur für Zahlen, die als Häufigkeit unmöglich sind: ab 101 mit 0 und einer
+Ziffer von 1 bis 4 am Ende oder mit zwei Nachkommastellen wie „2,52 mal“. „22 mal
+täglich“ für 20 zweimal täglich bleibt stehen, weil 22 mal möglich ist. Die Antwort
+kennzeichnet die Korrektur nicht.
+
 Der [Universalzugang](universal.md) nutzt dieselbe Modellverwaltung und
 Authentifizierung für freie Textaufträge, Streaming und WAV-Transkription.
 

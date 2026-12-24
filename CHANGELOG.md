@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## Unveröffentlicht
+
+- **Dosierungen ohne Einheit.** Aus „vierhundert zweimal täglich“ macht Whisper oft „402 mal täglich“. Die Spracherkennung trennt Dosis und Häufigkeit in deutschen Abschnitten jetzt wieder, im Text und in der Wortliste. Mögliche Häufigkeiten wie „10 mal am Tag“ bleiben unverändert. Die Regel gilt für alle, die Whisper über den Commander nutzen, und wirkt nach dem Update des Servers.
+
 ## [Windows 2.1.6 · Linux und macOS 2.1.5](https://github.com/thomaskien/kienzledoku/releases/tag/v2.1.6) — 20.12.2026
 
 **Bei Nutzung der Datenpflege zuerst den Server auf 1.1.0 aktualisieren**, danach die Arbeitsplätze auf Connect 2.2.0. Bei einer Neueinrichtung ist die IP-Beschränkung der iPad-Verwaltung ausgeschaltet. Ohne Beschränkung kann jeder Rechner mit Zugriff auf den Dienst ohne Verwaltungs-PIN iPads für die gesamte Praxis hinzufügen oder löschen. Bestehende Beschränkungen bleiben beim Update voreingestellt.
