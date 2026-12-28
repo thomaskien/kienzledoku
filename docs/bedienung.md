@@ -83,8 +83,9 @@ Das Ausschalten des Globus stellt neue Audioabschnitte wieder auf Deutsch.
 - Übersetzte Angaben besonders genau prüfen, vor allem Dosierungen, Verneinungen
   und Zeitangaben. Das Transkript zeigt den Wortlaut in der Originalsprache.
 - Dosierungen mit Einheit aussprechen lassen oder auf Deutsch mit Einheit wiederholen.
-  Aus „vierhundert zweimal täglich“ macht Whisper leicht „402-mal täglich“, auch auf
-  Deutsch. Mit „vierhundert Milligramm zweimal täglich“ passierte das im Test nicht.
+  Aus „vierhundert zweimal täglich“ macht Whisper leicht „402-mal täglich“. Auf Deutsch
+  trennt die Spracherkennung das wieder, in anderen Sprachen nicht. Mit „vierhundert
+  Milligramm zweimal täglich“ passierte das im Test nicht.
 - Arabisch erkennt Whisper deutlich schlechter als die übrigen Sprachen. Auf einen
   solchen Entwurf nicht verlassen.
 - Nach einer Frage etwa eine halbe Sekunde Pause lassen und **Sprache erkennen (VAD)**

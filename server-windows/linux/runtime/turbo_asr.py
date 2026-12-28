@@ -3,6 +3,7 @@ import gc
 import io
 import json
 import os
+import re
 import time
 import wave
 from email import policy
@@ -20,6 +21,10 @@ MAX_BYTES=256*1024*1024
 # „Mehrsprachig“ in Record. Liste und Schwelle stehen ebenso in local-ai-macos/asr_server_mlx.py.
 MULTILINGUAL_LANGUAGES=('en','fr','it','es','pl','ro','ru','uk','tr','ar')
 MULTILINGUAL_MIN_PROBABILITY=0.95
+# Ohne Einheit schreibt Whisper „400 zweimal täglich“ als „402 mal täglich“. Getrennt wird nur, was als Häufigkeit
+# unmöglich ist: ab 101 mit 0 und 1 bis 4 am Ende oder „2,52 mal“. Regel ebenso in local-ai-macos/asr_server_mlx.py.
+MERGED_DOSE=re.compile(r'(?<![\d.,])(?:(\d{1,2}|\d\.\d)0([1-4])|(\d{1,2},\d)([1-4]))\s*-?\s*mal\b(?=\s*(?:am\s+Tag|pro\s+Tag|täglich|tgl\b))',re.I)
+TIMES={'1':'einmal','2':'zweimal','3':'dreimal','4':'viermal'}
 
 def load(_request):
     global MODEL, LOADED_ID
@@ -87,6 +92,28 @@ def choose_language(probabilities, duration=0):
     return 'de'
 
 
+def dose_and_times(match):
+    return (match[1]+'00',TIMES[match[2]]) if match[1] else (match[3],TIMES[match[4]])
+
+
+def split_merged_doses(text):
+    return MERGED_DOSE.sub(lambda match:' '.join(dose_and_times(match)),text)
+
+
+def split_merged_dose_words(words):
+    """Wie split_merged_doses, aber in der Wortliste. Die Zeiten der Wörter bleiben erhalten."""
+    for match in reversed(list(MERGED_DOSE.finditer(''.join(w['word'] for w in words)))):
+        dose,times=dose_and_times(match);position=0;first=last=None
+        for index,word in enumerate(words):
+            following=position+len(word['word'])
+            if first is None and match.start()<following:first=index;before=word['word'][:match.start()-position]
+            if match.end()<=following:last=index;after=word['word'][match.end()-position:];break
+            position=following
+        if first==last:words[first]=dict(words[first],word=before+dose+' '+times+after)
+        else:words[first:last+1]=[dict(words[first],word=before+dose),dict(words[last],word=' '+times+after)]
+    return words
+
+
 def transcribe(frames, language, vad_filter=False):
     import numpy as np
     started=time.monotonic();audio=np.frombuffer(frames,dtype='<i2').astype(np.float32)/32768.0
@@ -100,8 +127,10 @@ def transcribe(frames, language, vad_filter=False):
         parts = ()
     segments=[];words=[]
     for part in parts:
-        segments.append(dict(start=part.start,end=part.end,text=part.text))
-        words.extend(dict(start=w.start,end=w.end,word=w.word,probability=w.probability) for w in (part.words or []))
+        text=part.text;found=[dict(start=w.start,end=w.end,word=w.word,probability=w.probability) for w in (part.words or [])]
+        if info.language=='de':text=split_merged_doses(text);found=split_merged_dose_words(found)
+        segments.append(dict(start=part.start,end=part.end,text=text))
+        words.extend(found)
     elapsed=time.monotonic()-started;duration=len(frames)/32000
     result = dict(text=''.join(v['text'] for v in segments).strip(),segments=segments,words=words,
         language=info.language,duration=duration,processing_seconds=elapsed,rtf=elapsed/duration if duration else None,
