@@ -94,6 +94,13 @@ Die VAD- und Stilleschwellenwerte bleiben pro Client erhalten. VAD läuft lokal
 auf der CPU. Das Pegel-Gate verändert nur die ASR-Arbeitskopie und erhält die
 Zeitachse. Das Originalaudio für die Sprecherzuordnung bleibt im RAM.
 
+Record teilt die Aufnahme in Blöcke bis 20 Sekunden. Bei Deutsch gehen die 8 Sekunden
+davor mit an Whisper, damit es den Zusammenhang hört: Zusammengezogenes „isse“ kann
+„ist sie“ oder „ist er“ heißen. Ins Transkript kommen nur Wörter, deren Mitte im Block
+liegt. Mit 0,7 Sekunden Nachlauf bleibt alles im 30-Sekunden-Fenster von Whisper. Trennt
+VAD den Vorlauf durch eine Pause vom Block, entfällt er. Bei Mehrsprachig sind es 0,7
+Sekunden, weil sonst die Sprache des Vorlaufs die Erkennung im Block beeinflusst.
+
 Der Client liest den optionalen Eintrag `multilingual_prompt` aus
 `GET /v1/documentation/settings`. Ohne ihn bleibt die deutsche Verarbeitung
 aktiv. Beim Umschalten ändert sich nur das aktuelle Fenster. Für Mehrsprachig

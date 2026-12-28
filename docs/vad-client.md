@@ -25,7 +25,8 @@ Jeder logische Kernblock wird nach höchstens 20 Sekunden plus einem 30-ms-Frame
 begrenzt, auch bei Stille oder leiser Sprache. Hinzu kommen bis zu 700 ms
 Nachkontext und 200 ms Gate-Vorschau vor dem Senden; Warteschlange, Laden und
 ASR-Laufzeit sind nicht Teil dieser Blockgrenze. Anschließend überspringt VAD
-Nichtsprachabschnitte. Es entstehen dadurch keine zusätzlichen Whisper-Aufrufe
+Nichtsprachabschnitte. Bei Deutsch gehört ein Vorlauf von 8 Sekunden zum Block,
+bei Mehrsprachig von 700 ms. Es entstehen dadurch keine zusätzlichen Whisper-Aufrufe
 für reine Stille. Alte RMS-Kommandozeilenoptionen werden nur noch angenommen,
 beeinflussen die Blockbildung aber nicht mehr.
 
