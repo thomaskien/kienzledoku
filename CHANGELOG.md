@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## Unveröffentlicht
+
+- **Mehr Zusammenhang für Whisper.** Record schickt bei Deutsch vor jedem Audioblock 8 statt 0,7 Sekunden des vorherigen Tons mit. Undeutliches „ist sie“ oder „hat er“ ordnet Whisper damit öfter der richtigen Person zu. Jedes Wort erscheint weiterhin nur einmal im Transkript. Mehrsprachig bleibt bei 0,7 Sekunden. Die Änderung wirkt nach dem Update von Record, der Server bleibt unverändert.
+
 ## [Windows 2.1.6 · Linux und macOS 2.1.5](https://github.com/thomaskien/kienzledoku/releases/tag/v2.1.6) — 20.12.2026
 
 **Bei Nutzung der Datenpflege zuerst den Server auf 1.1.0 aktualisieren**, danach die Arbeitsplätze auf Connect 2.2.0. Bei einer Neueinrichtung ist die IP-Beschränkung der iPad-Verwaltung ausgeschaltet. Ohne Beschränkung kann jeder Rechner mit Zugriff auf den Dienst ohne Verwaltungs-PIN iPads für die gesamte Praxis hinzufügen oder löschen. Bestehende Beschränkungen bleiben beim Update voreingestellt.

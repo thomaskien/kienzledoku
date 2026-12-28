@@ -13,7 +13,8 @@ Prinzip:
 - Pausen werden am Nullsignal nach der benutzergesteuerten Stilleschwelle erkannt.
 - Jeder Kernblock wird spätestens nach 20 Sekunden (plus Segmentframe) begrenzt.
 - Nach natürlicher Pause wird ein fertiger logischer Kernblock erzeugt.
-- Jeder ASR-Auftrag enthält zusätzlich kleinen Vor-/Nachkontext.
+- Jeder ASR-Auftrag enthält zusätzlich Vor- und Nachkontext: bei Deutsch 8 s
+  davor, damit Whisper den Zusammenhang hört, sonst je 0,7 s.
 - Der Server-Endpunkt /v1/asr/final-block nutzt das bereits residente
   faster-whisper large-v3 direkt (Beam 5, VAD aus, previous_text aus).
 - Wörter werden ausschließlich anhand ihres Zeitmittelpunkts genau einem
@@ -138,6 +139,16 @@ def aligned_byte(seconds):
     value = int(round(float(seconds) * BYTES_PER_SEC))
     value -= value % SAMPLE_WIDTH
     return max(0, value)
+
+
+ASR_WINDOW_SECONDS = 30.0  # Whisper hört höchstens 30 s auf einmal.
+
+
+def lead_start(args, core_start, core_end):
+    """Beginn des Vorlaufs; Kern und Nachkontext behalten immer Platz im Whisper-Fenster."""
+    room = ASR_WINDOW_SECONDS - args.context_seconds - (core_end - core_start)
+    lead = min(getattr(args, 'lead_context_seconds', args.context_seconds), room)
+    return max(0.0, core_start - max(args.context_seconds, lead))
 
 
 MAX_SECTION_SECONDS = 2 * 60 * 60
@@ -756,12 +767,18 @@ async def transcribe_vad_block(args, url, pcm, job, physical_start):
     multilingual = settings.get('multilingual', False)
     # Snapshot before the asynchronous work: toggles apply to the next block.
     pause_ms = settings.get('multilingual_pause_ms' if multilingual else 'vad_pause_ms')
+    # Der lange Vorlauf gilt nur für Deutsch: Mehrsprachig wählt die Sprache je
+    # Abschnitt. Für einen stillen Kern soll er keinen Whisper-Aufruf auslösen.
+    skip = aligned_byte(job.get('short_start', physical_start) - physical_start)
+    if not multilingual and any(pcm[skip:]):
+        skip = 0
+    pcm, skipped = pcm[skip:], skip / float(BYTES_PER_SEC)
     spans = await asyncio.to_thread(speech_spans, pcm, enabled, multilingual, pause_ms)
     combined = {'words': [], 'segments': [], 'text': '', 'processing_seconds': 0.0,
                 'decoder': 'silero-v6+whisper' if enabled else 'whisper'}
     texts = []
     for span in spans:
-        offset, end = span['start'] / SR, span['end'] / SR
+        offset, end = skipped + span['start'] / SR, skipped + span['end'] / SR
         if physical_start + end <= job['core_start'] or physical_start + offset >= job['core_end']:
             continue
         if cancellation_requested(args):
@@ -904,6 +921,7 @@ def _run_payload(block_results, duration, final_wav_path, args, stats, diarizati
             'min_block_seconds': args.min_block_seconds,
             'max_block_seconds': args.max_block_seconds,
             'context_seconds': args.context_seconds,
+            'lead_context_seconds': getattr(args, 'lead_context_seconds', args.context_seconds),
             'segment_frame_ms': args.segment_frame_ms,
             'pause_detection': 'silence-gate-zero',
         },
@@ -1007,7 +1025,8 @@ async def _run_recording(args, audio):
             'id': next_block_id,
             'core_start': core_start,
             'core_end': core_end,
-            'physical_start': max(0.0, core_start - args.context_seconds),
+            'physical_start': lead_start(args, core_start, core_end),
+            'short_start': max(0.0, core_start - args.context_seconds),
             'physical_end_required': core_end + args.context_seconds,
             'reason': ev['reason'],
             'is_final': False,
@@ -1102,6 +1121,7 @@ async def _run_recording(args, audio):
     diagnostic_print(args, 'Min. Normalblock:  %.2f s' % args.min_block_seconds)
     diagnostic_print(args, 'Max. Kernblock:    %.2f s (Failsafe)' % args.max_block_seconds)
     diagnostic_print(args, 'ASR-Kontext:       ±%.2f s' % args.context_seconds)
+    diagnostic_print(args, 'Vorlauf Deutsch:   %.2f s' % getattr(args, 'lead_context_seconds', args.context_seconds))
     diagnostic_print(args, 'Pausenerkennung:   Nullsignal nach Client-Stilleschwelle; keine zweite Pegelschwelle')
     diagnostic_print(args, 'Audiochunk:        %d ms' % args.audio_chunk_ms)
     if args.input_wav:
@@ -1201,7 +1221,8 @@ async def _run_recording(args, audio):
             'id': next_block_id,
             'core_start': segmenter.core_start_s,
             'core_end': total,
-            'physical_start': max(0.0, segmenter.core_start_s - args.context_seconds),
+            'physical_start': lead_start(args, segmenter.core_start_s, total),
+            'short_start': max(0.0, segmenter.core_start_s - args.context_seconds),
             'physical_end': total,
             'pad_tail': args.context_seconds,
             'reason': 'final',
@@ -1278,6 +1299,8 @@ def parse_args():
     p.add_argument('--min-block-seconds', type=float, default=4.0)
     p.add_argument('--max-block-seconds', type=float, default=20.0)
     p.add_argument('--context-seconds', type=float, default=0.7)
+    p.add_argument('--lead-context-seconds', type=float, default=8.0,
+                   help='Vorlauf je Block bei Deutsch, damit Whisper den Zusammenhang hört.')
     p.add_argument('--segment-frame-ms', type=int, default=30)
 
     # Accept old replay scripts without restoring their removed second gate.
