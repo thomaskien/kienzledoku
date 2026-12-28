@@ -506,7 +506,7 @@ class SpeechRecognitionManager(object):
             asr=self.asr_url, language='de', asr_api_key=(self.commander.token if self.commander else
                 os.environ.get('KIENZLEDOKU_ASR_API_KEY')), asr_timeout=(self.commander.timeout if self.commander else 120.0),
             pause_seconds=.8, short_block_pause_seconds=1.5, min_block_seconds=4.0,
-            max_block_seconds=20.0, context_seconds=.7, segment_frame_ms=30,
+            max_block_seconds=20.0, context_seconds=.7, lead_context_seconds=8.0, segment_frame_ms=30,
             audio_chunk_ms=100, status_seconds=5.0,
             input_wav=None, replay_speed=1.0, device=self.selected_device or None,
             wav='', json='', commander=(self.commander.url if self.commander else None),

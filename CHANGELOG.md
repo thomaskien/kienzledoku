@@ -3,6 +3,7 @@
 ## Unveröffentlicht
 
 - **Dosierungen ohne Einheit.** Aus „vierhundert zweimal täglich“ macht Whisper oft „402 mal täglich“. Die Spracherkennung trennt Dosis und Häufigkeit in deutschen Abschnitten jetzt wieder, im Text und in der Wortliste. Mögliche Häufigkeiten wie „10 mal am Tag“ bleiben unverändert. Die Regel gilt für alle, die Whisper über den Commander nutzen, und wirkt nach dem Update des Servers.
+- **Mehr Zusammenhang für Whisper.** Record schickt bei Deutsch vor jedem Audioblock 8 statt 0,7 Sekunden des vorherigen Tons mit. Undeutliches „ist sie“ oder „hat er“ ordnet Whisper damit öfter der richtigen Person zu. Jedes Wort erscheint weiterhin nur einmal im Transkript. Mehrsprachig bleibt bei 0,7 Sekunden. Die Änderung wirkt nach dem Update von Record, der Server bleibt unverändert.
 
 ## [Windows 2.1.6 · Linux und macOS 2.1.5](https://github.com/thomaskien/kienzledoku/releases/tag/v2.1.6) — 20.12.2026
 
