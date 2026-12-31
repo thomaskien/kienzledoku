@@ -1,0 +1,13 @@
+[
+  "(?i)(?:^|[^a-z0-9_-])(?:proxy-authorization|authorization|set-cookie|cookie|x-api-key|(?:[a-z0-9_-]*passwor[dt]|passwd|passphrase|accesskey|apikey|[a-z0-9_-]*api[-_ ]?key|[a-z0-9_-]*private[-_ ]?key|(?!tiktoken==)[a-z0-9_-]*token|[a-z0-9_-]*secret|credential[s]?|client[-_]secret|product[-_]key|connectionstring|oauth|fhirbasisurl|kontextid|phrase|sessionid|pin|kennwort|zugangsdaten)|signature|x-amz-signature|x-goog-signature|sas|sig|auth)(?![a-z0-9_-])[\"']?\\s*(?::|=|%3a|%3d|\\s+).*",
+  "(?i)(?<![a-z0-9_])(?:SECRET|(?:bearer|basic)\\s+\\S+|(?:hf_|sk-|ghp_|github_pat_|glpat-|AKIA|ASIA|xox[baprs]-)[a-z0-9_.=/-]{4,}|eyJ[a-z0-9_-]+\\.[a-z0-9_.=-]+)(?![a-z0-9_])",
+  "(?i)(?:[a-z][a-z0-9+.-]{0,20}://)[^\\s/]+@[^\\s]+",
+  "(?i)https?://[^\\s?]*\\?[^\\s]+",
+  "(?i)(?:--(?:user|password|pass|auth|header|key|token|secret|data(?:-raw)?|form)|-(?:u|p|H))[\\s=]+.*",
+  "(?i)(?:(?:\\b[A-Z]:[\\\\/]|/mnt/[a-z]/)Users[\\\\/]|/home/)[^/\\\\\\r\\n\"']+",
+  "(?i)(?:[\"'](?:transcript|prompt|messages|patient|content|patientendaten|patient_id|audio|documentation|body)[\"']\\s*[:=]|(?:request|response)[_ ]body\\s*[:=]).*",
+  "[a-zA-Z0-9+/=_-]{80,}",
+  "(?i)(?:--?[a-z0-9._-]*(?:password|passwd|passwort|token|key|secret|credential|auth)|\\b(?:token|secret|key|passwort|credential)[a-z0-9_-]*\\b)[\"']?(?:\\s+|\\s*[=:]).*",
+  "(?i)(?<![a-z0-9])(?:[0-9a-f]{48,}|[A-Za-z0-9_-]{32,}\\.[A-Za-z0-9_.-]{12,})(?![a-z0-9])",
+  "(?i)(?:^|[\\s\"'])-c\\s+[\"']?(?:import |from ).*"
+]

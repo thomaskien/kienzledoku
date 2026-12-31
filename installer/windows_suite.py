@@ -1,4 +1,4 @@
-"""Windows 2.1.6 selection and module contract. No secrets in summaries."""
+"""Windows 2.2.3 selection and module contract. No secrets in summaries."""
 import copy
 import json
 import ipaddress
@@ -6,7 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 PORTS = dict(ocr=8443, datenpflege=8444, befundwand=8445, sumup=8446)
-LABELS = dict(ocr='OCR 4.1.1', datenpflege='Datenpflege 1.1.0', befundwand='Befundwand 1.6.4', sumup='SumUp 1.5.2')
+LABELS = dict(ocr='OCR 4.1.2', datenpflege='Datenpflege 1.1.1', befundwand='Befundwand 1.6.4', sumup='SumUp 1.5.2')
 
 
 def networks(rows):
@@ -101,7 +101,7 @@ def additional(old, hw):
                 module_urls={k: urls.get(k, '') for k in PORTS},
                 module_settings=json.dumps(saved,ensure_ascii=False,indent=2), module_keys='',
                 cdn_port=previous.get('cdn_port', 16570), ca_file=previous.get('ca_file', ''),
-                keep_downloads=old.get('KeepDownloads', False), install_directory=folder,
+                keep_downloads=old.get('KeepDownloads', True), install_directory=folder,
                 cache_directory=folder + r'\Modelle', autostart=True)
 
 

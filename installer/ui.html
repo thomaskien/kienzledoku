@@ -189,6 +189,16 @@
         <p class="lead">Wählen Sie, was auf diesem Mac verwendet werden soll. Sie können Client und Server gemeinsam oder getrennt installieren.</p>
         <div id="welcome-win" class="hidden">
           <div class="notice" id="preflight"></div>
+          <p class="notice hidden" id="fresh-ready" role="status"></p>
+          <details class="panel hidden" id="fresh-panel">
+            <summary>Server bereinigen und neu installieren</summary>
+            <p id="fresh-location"></p>
+            <p>Bei abgebrochener oder unvollständiger Einrichtung können Sie den bisherigen Server stilllegen und mit einer leeren WSL-Umgebung beginnen. Für ein normales Update wählen Sie unten die gewünschten Module.</p>
+            <p>Nach der Administratorfreigabe sehen Sie eine Vorschau. Erst mit Ihrer Bestätigung wird der Dienst gestoppt. Die alte Serverkonfiguration wird gesichert. WSL-Platten, Modellarchive und Arbeitsplatz bleiben erhalten. Für die neue Umgebung benötigen Sie zusätzlichen Speicherplatz.</p>
+            <button type="button" class="button" id="fresh-server">Server bereinigen …</button>
+            <p id="fresh-status" role="status" aria-live="polite"></p>
+            <button type="button" class="button hidden" id="fresh-diagnostics">Diagnose speichern …</button>
+          </details>
           <details class="panel subtle"><summary>Modulübersicht und Voraussetzungen</summary>
             <div id="inventory"></div><p id="port-hint" class="hint"></p>
           </details>
@@ -205,8 +215,10 @@
             <button type="button" class="button hidden" id="resume-plan">Letzte Auswahl wiederaufnehmen</button>
             <button type="button" class="button" id="load-profile">Profil laden</button>
             <button type="button" class="button" id="save-profile">Profil speichern</button>
+            <button type="button" class="button" id="save-history">Fehlerverlauf speichern …</button>
             <input id="profile-file" type="file" accept=".json" hidden>
           </div>
+          <p id="saved-history" class="hint" role="status"></p>
           <p id="profile-note" class="hint" role="status">Profile enthalten Modulauswahl und Adressen. Zugänge, Pins, lokale Geräte und Löschaufträge bleiben außen vor.</p>
         </div>
         <div class="card-grid" id="mode-cards">
@@ -227,11 +239,11 @@
           <div id="service-options">
             <h2>Server als Windows-Dienst</h2>
             <p class="hint">Start beim Hochfahren ohne Anmeldung. Das Setup richtet das lokale Dienstkonto KDService ein. Eine bisherige WSL-Installation wird gesichert übernommen.</p>
-            <div class="radio-row"><label><input id="commander" type="checkbox"> Commander 2.1.6 mit KI-Diensten</label></div>
+            <div class="radio-row"><label><input id="commander" type="checkbox"> Commander 2.2.3 mit KI-Diensten</label></div>
             <div class="radio-row" id="services"></div>
             <label class="field"><span>Lokaler Serverordner, z. B. D:\kienzledoku</span><input id="install_directory" type="text"></label>
             <div id="download-options">
-              <label class="field"><span>Neue Modelldownloads</span><select id="keep_downloads"><option value="no">Modelle nur in WSL behalten</option><option value="yes">Modelle zusätzlich unter Windows behalten</option></select></label>
+              <label class="field"><span>Neue Modelldownloads</span><select id="keep_downloads"><option value="yes" selected>Modelle zusätzlich unter Windows behalten</option><option value="no">Neue Downloads nach Übernahme nur in WSL behalten</option></select></label>
               <label class="field"><span>Windows-Modellordner</span><input id="cache_directory" type="text" readonly></label>
               <p class="hint" id="archive-info"></p>
             </div>
@@ -306,8 +318,8 @@
             <label class="field"><span>Erlaubte Praxisnetze, durch Komma getrennt</span><input id="networks" type="text" placeholder="192.168.10.0/24"></label>
           </div>
           <div id="guided-datenpflege">
-            <h3>Datenpflege 1.1.0</h3>
-            <p class="hint">Zuerst den Datenpflege-Server auf 1.1.0 aktualisieren. Eine feste oder im Router reservierte IP wird empfohlen. Eigene HTTPS-Ports bleiben erhalten.</p>
+            <h3>Datenpflege 1.1.1</h3>
+            <p class="hint">Zuerst den Datenpflege-Server auf 1.1.1 aktualisieren. Eine feste oder im Router reservierte IP wird empfohlen. Eigene HTTPS-Ports bleiben erhalten.</p>
             <div id="dp-server">
               <div class="radio-row"><label><input id="dp-restrict" type="checkbox"> iPad-Verwaltung auf bestimmte IP-Adressen oder Netze beschränken</label></div>
               <p id="dp-open" class="hint">Ohne Beschränkung können alle Rechner mit Zugriff auf den Datenpflege-Dienst ohne PIN praxisweit iPads hinzufügen oder löschen.</p>
@@ -421,6 +433,16 @@
         <div class="panel" id="speech-options">
           <h2 style="margin-top:0">Sprache</h2>
           <label class="field" id="asr-model-field"><span>Whisper-Modell</span><select id="asr_model"><option value="large-v3">Whisper Large v3</option><option value="turbo-int8">Whisper Large v3 Turbo · 8 Bit</option></select><small>Für 4-GB-Grafikkarten: Turbo int8, verschärft seriell und serielle Sprechertrennung. Auf dem Mac verwendet Turbo die 8-Bit-MLX-Variante.</small></label>
+          <label class="field" id="asr-lead-field"><span>Whisper-Vorlauf für Deutsch</span>
+            <select id="asr_lead_ms">
+              <option value="700">0,7 s · Sparsam für schwache Hardware oder viele gleichzeitige Aufnahmen</option>
+              <option value="2000">2 s · Reduziert</option>
+              <option value="4000" selected>4 s · Ausgewogen (empfohlen)</option>
+              <option value="6000">6 s · Erweitert</option>
+              <option value="8000">8 s · Maximal, höhere Rechenlast</option>
+            </select>
+            <small>Gilt für alle Record-Arbeitsplätze an diesem Commander. Mehr Kontext kann die Erkennung verbessern. Mit 8 s brauchte Whisper im Test auf einer RTX 3090 rund 50 % mehr Rechenzeit als mit 0,7 s. Mehrsprachig bleibt bei 0,7 s.</small>
+          </label>
           <div class="switch-line" id="asr-demand-row"><div><strong>Verschärfter serieller Modus</strong><small>Whisper lädt mit dem ersten Audioblock und bleibt nach dem Entladen aus. Die Sprechertrennung folgt ihrer eigenen Auswahl unten.</small></div><label class="check-line"><input type="checkbox" id="asr_on_demand"><span>Aktiv</span></label></div>
           <div class="switch-line"><div><strong>Sprechertrennung</strong><small>Kennzeichnet unterschiedliche Sprecher im Transkript.</small></div><label class="check-line"><input type="checkbox" id="diarization"><span>Aktiv</span></label></div>
           <label class="field" id="diarization-mode-field"><span>Speichernutzung der Sprechertrennung</span><select id="diarization_mode"><option value="resident">Immer geladen</option><option value="with_asr">Zusammen mit Whisper</option><option value="serial">Seriell – nach Whisper, vor dem LLM</option></select><small>Immer geladen vermeidet erneutes Laden. Zusammen mit Whisper folgt dessen Lade- und Entladezeitpunkt. Seriell gibt den Speicher zwischen den Schritten frei. Bei serieller Sprechertrennung folgt sie auch im verschärft seriellen Modus direkt auf die abgeschlossenen Whisper-Blöcke.</small><small id="mac-diarization-memory">Mac-Richtwert: ca. 0,6 GB frisch geladen; im kurzen M4-Test bis 5,2 GB während der Verarbeitung. Etwa 6 GB Arbeitsreserve einplanen; längere Gespräche können mehr benötigen.</small></label>
@@ -441,7 +463,7 @@
           <label class="field"><span>Audiocache</span><select id="audio_cache"><option value="ram">Im Arbeitsspeicher</option><option value="disk">Whisper-SSD-Sparmodus</option></select></label>
           <label class="field"><span>Weitere Modellquellen (eine pro Zeile, bleiben unverändert)</span><textarea id="sources"></textarea></label>
           <input type="checkbox" id="autostart" checked hidden>
-          <label class="check-line field"><input type="checkbox" id="verify"> Synthetische Serverprüfung durchführen</label>
+          <label class="check-line field"><input type="checkbox" id="verify"> Synthetische Serverprüfung durchführen</label><small>Prüft die gewählten KI-Dienste mit synthetischen Testdaten. Die vollständige Audiokette umfasst die Rückkehr zur Aufnahmebereitschaft.</small>
           <label class="check-line field"><input type="checkbox" id="verify_models" checked disabled> Modell-Prüfsummen kontrollieren und vorhandene Prüfnachweise wiederverwenden</label>
           <label class="check-line field"><input type="checkbox" id="recheck_models"> Alle Modell-Prüfsummen erneut berechnen</label>
           <input type="checkbox" id="cleanup_staging" hidden>
@@ -618,7 +640,7 @@
   function setRadio(name, value) { const element = document.querySelector('input[name="' + name + '"][value="' + CSS.escape(value) + '"]'); if (element) element.checked = true; }
   function includesClient() { return config.mode === 'combined' || config.mode === 'client'; }
   const modulePorts={ocr:8443,datenpflege:8444,befundwand:8445,sumup:8446};
-  const moduleNames={ocr:'OCR 4.1.1',datenpflege:'Datenpflege 1.1.0',befundwand:'Befundwand 1.6.4',sumup:'SumUp 1.5.2'};
+  const moduleNames={ocr:'OCR 4.1.2',datenpflege:'Datenpflege 1.1.1',befundwand:'Befundwand 1.6.4',sumup:'SumUp 1.5.2'};
   let review=null, reviewSeq=0, deferred=false, lastHost='', lastNet='';
   const needsT2med=()=>includesClient() || config.services.length>0;
   const hasService=key=>config.mode!=='client' && config.services.includes(key);
@@ -716,6 +738,9 @@
   function loadSelection(values){
     Object.assign(config,clone(values));forgetReview();deferred=false;
     setRadio('mode',config.mode);
+    setRadio('server_role',config.server_role);
+    $('#asr_lead_ms').value=String(config.asr_lead_ms ?? 4000);
+    renderFields();
     for(const k of ['record','commander','diktat','sms']) $('#'+k).checked=config[k];
     for(const group of ['workstations','services']){
       for(const input of $$('#'+group+' input'))input.checked=config[group].includes(input.value);
@@ -734,6 +759,17 @@
   function initAssistant(){
     show('#welcome-win',true);show('#edit-plan',true);
     const h=bootstrap.hardware,inv=bootstrap.overview;
+    show('#fresh-panel',!!inv.machine_root);
+    if(inv.machine_root){
+      show('#fresh-ready',inv.fresh&&!inv.reset_pending);
+      setText('#fresh-ready','Der Server ist für eine leere WSL-Umgebung vorbereitet. Vorherige Einstellungen finden Sie unter '+inv.machine_root+'\\Sicherungen. Wählen Sie jetzt die gewünschten Servermodule und klicken Sie auf „Weiter“.');
+      $('#fresh-panel').open=inv.reset_pending||(!inv.fresh&&!inv.commander&&!inv.installed.services.length);
+      setText('#fresh-location',inv.reset_pending?'Die Bereinigung wurde unterbrochen. Setzen Sie sie vor der Installation fort.':
+        inv.fresh?'Die Neuinstallation ist vorbereitet. Wählen Sie die Module und fahren Sie mit „Weiter“ fort.':'Windows kennt einen Server unter '+inv.machine_root+'.');
+      if(inv.reset_pending)setText('#fresh-server','Bereinigung fortsetzen …');
+      $('#fresh-server').onclick=prepareFresh;
+      $('#fresh-diagnostics').onclick=e=>saveDiagnostic(e.currentTarget,'#fresh-status');
+    }
     if(!h.networks.length)$('#adapter').add(new Option('Keine lokale IPv4-Adresse erkannt',''));
     const gpu=h.gpus.map(g=>g.Name).join(', ') || 'Keine NVIDIA-GPU erkannt';
     setText('#preflight','Windows Build '+inv.build+' · '+h.ram_gib+' GB RAM · '+gpu+' · '+(h.server_supported?'Commander möglich':'Commander-Voraussetzungen prüfen'));
@@ -761,13 +797,14 @@
       setText('#profile-note','Unterbrochen bei „'+bootstrap.recovery.step+'“. Bereits erledigte Schritte werden vor dem Fortsetzen geprüft.');
     }
     $('#resume-plan').onclick=()=>loadSelection(bootstrap.resume);
+    $('#save-history').onclick=e=>saveDiagnostic(e.currentTarget,'#saved-history');
     $('#save-profile').onclick=async()=>{
       try{
         syncConfig();
         const data=await api('/api/profile/export',{method:'POST',body:config});
         const link=document.createElement('a');
         link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
-        link.download='KienzleDoku-Windows-2.1.6.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+        link.download='KienzleDoku-Windows-2.2.3.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
       }catch(e){setText('#profile-note',e.message);}
     };
     $('#load-profile').onclick=()=>$('#profile-file').click();
@@ -969,8 +1006,8 @@
     config.cdn_port=Number($('#cdn_port').value);
     config.keep_downloads=$('#keep_downloads').value==='yes';
     config.cache_directory=$('#cache_directory').value=$('#install_directory').value+'\\Modelle';
-    $('#keep_downloads').options[1].textContent='Modelle zusätzlich unter '+config.cache_directory+' behalten';
-    setText('#archive-info', config.keep_downloads?'Die Downloads bleiben im Windows-Archiv erhalten.':'Erst nach erfolgreicher SHA-256-Prüfung in WSL wird der eigene Download entfernt. Vorhandene Archive bleiben erhalten.');
+    $('#keep_downloads option[value="yes"]').textContent='Modelle zusätzlich unter '+config.cache_directory+' behalten';
+    setText('#archive-info', config.keep_downloads?'Die Downloads bleiben im Windows-Archiv erhalten und können bei einer Neuinstallation wiederverwendet werden. Dies benötigt zusätzlichen Speicherplatz.':'Erst nach erfolgreicher SHA-256-Prüfung in WSL wird der eigene Download entfernt. Vorhandene Archive bleiben erhalten.');
     for(const group of ['workstations','services']) config[group]=$$('#'+group+' input:checked').map(i=>i.value);
     for(const select of $$('#role-maintenance select')){
       const {group,role}=select.dataset;
@@ -1028,6 +1065,7 @@
     config.network = selected('network') || config.network;
     config.memory_mode = selected('memory_mode') || config.memory_mode;
     config.asr_model = $('#asr_model').value;
+    config.asr_lead_ms = Number($('#asr_lead_ms').value);
     config.diarization_mode = $('#diarization_mode').value || config.diarization_mode;
     for (const id of ['t2med_url','commander_url','commander_token','listen_host','server_token','remote_llm_url','remote_llm_token','remote_diar_url','remote_diar_token','hf_token','prompt','multilingual_prompt']) {
       if (id !== 'multilingual_prompt' || bootstrap.default_multilingual_prompt) config[id] = $('#' + id).value;
@@ -1115,7 +1153,9 @@
     show('#hf-token-field', windows ? localDiar : config.diarization);
     show('#diar-token-notice', localDiar && !config.hf_token.trim());
     show('#remote-diar-panel', includesServer() && config.server_role !== 'llm' && config.diarization);
-    show('#asr-model-field', includesServer() && ['full','asr'].includes(config.server_role));
+    const localAsr = includesServer() && ['full','asr'].includes(config.server_role);
+    show('#asr-model-field', localAsr);
+    show('#asr-lead-field', localAsr);
     show('#asr-demand-row', config.memory_mode === 'serial' && ['full','asr'].includes(config.server_role));
     show('#windows-model-options', bootstrap.platform === 'windows' && localLLM());
     show('#windows-advanced', bootstrap.platform === 'windows' && includesServer());
@@ -1307,6 +1347,7 @@
     setRadio('mode', config.mode); setRadio('server_role', config.server_role); setRadio('connection_mode', config.connection_mode); setRadio('network', config.network); setRadio('memory_mode', config.memory_mode);
     if (bootstrap.platform === 'windows') $('#reanalysis_unload').value = config.reanalysis_unload;
     $('#asr_model').value = config.asr_model || 'large-v3';
+    $('#asr_lead_ms').value = String(config.asr_lead_ms ?? 4000);
     $('#diarization_mode').value = config.diarization_mode || (config.memory_mode === 'parallel' ? 'resident' : 'serial');
     for (const id of ['t2med_url','commander_url','commander_token','listen_host','server_token','remote_llm_url','remote_llm_token','remote_diar_url','remote_diar_token','hf_token','prompt','multilingual_prompt']) $('#' + id).value = config[id] || '';
     for (const id of ['t2med_insecure','auth_enabled','asr_on_demand','diarization']) $('#' + id).checked = Boolean(config[id]);
@@ -1348,6 +1389,21 @@
   }
 
   const stageNames={prepare:'Vorbereitung',windows:'Windows und WSL',service:'Serverdienst',firewall:'Firewall der Serverdienste',network:'Commander im Netzwerk',workstation:'Connect und Arbeitsplatz',desktop:'Anwendungen und Startmenü'};
+  async function prepareFresh(){
+    const button=$('#fresh-server');
+    if(button.disabled||installing)return;
+    button.disabled=true;reportBusy(true);$('#next').disabled=true;
+    show('#fresh-diagnostics',false);
+    setText('#fresh-status','Bitte die Windows-Administratorfreigabe und danach die Vorschau prüfen.');
+    try{
+      const state=await api('/api/server/fresh',{method:'POST',body:{}});
+      if(state.error)throw new Error(state.error);
+      if(state.cancelled){setText('#fresh-status','Abgebrochen. Die Servereinrichtung blieb unverändert.');return;}
+      if(!state.done||!state.target)throw new Error('Bestätigung der Bereinigung fehlt. Bitte Diagnose speichern.');
+      window.location.reload();
+    }catch(error){setText('#fresh-status',error.message);show('#fresh-diagnostics',true);}
+    finally{button.disabled=false;reportBusy(false);$('#next').disabled=false;}
+  }
   async function saveDiagnostic(button,target) {
     button.disabled=true;setText(target,'Speicherort auswählen …');
     try{
@@ -1400,7 +1456,9 @@
         if(bootstrap.platform==='windows'){
           const done=(status.completed||[]).filter(k=>stageNames[k]).map(k=>stageNames[k]);
           setText('#recovery-step',(done.length?'Abgeschlossen · '+done.join(', ')+'. ':'')+'Offen · '+(stageNames[status.stage]||'Einrichtung')+'. Die Einstellungen werden vor dem Fortsetzen geprüft.');
-          setText('#saved-diagnostics','');show('#recover-actions',true);
+          setText('#saved-diagnostics',status.saved_failure===true?'Fehler lokal gesichert. „Diagnose speichern“ exportiert die vollständigen, bereinigten Installations- und Dienstprotokolle als ZIP-Datei.':
+            status.saved_failure===false?'Lokale Fehlersicherung fehlgeschlagen. Bitte jetzt die Diagnose speichern oder die Fehlerdetails kopieren.':'');
+          show('#recover-actions',true);
         }
         renderStep(); return;
       }
@@ -1567,7 +1625,7 @@
     $('#start-uninstall').addEventListener('click', startUninstall);
     $$('input[name="uninstall_mode"], #keep-models, #keep-settings, #confirm-uninstall').forEach(element => element.addEventListener('change', renderUninstallSummary));
     $$('input[name="mode"], input[name="server_role"], input[name="connection_mode"], input[name="network"], input[name="memory_mode"]').forEach(element => element.addEventListener('change', () => { syncConfig(); applyVisibility(); renderFields(); validated = false; }));
-    ['t2med_insecure','auth_enabled','asr_on_demand','diarization','diarization_mode'].forEach(id => $('#' + id).addEventListener('change', () => { syncConfig(); applyVisibility(); validated = false; }));
+    ['t2med_insecure','auth_enabled','asr_on_demand','asr_lead_ms','diarization','diarization_mode'].forEach(id => $('#' + id).addEventListener('change', () => { syncConfig(); applyVisibility(); validated = false; }));
     $$('input[type="text"], input[type="url"], input[type="password"], textarea, select').forEach(element => element.addEventListener('input', () => {
       if (!config) return;
       syncConfig();

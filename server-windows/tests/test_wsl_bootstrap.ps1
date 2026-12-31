@@ -1,5 +1,6 @@
 ﻿$ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
+. (Join-Path $root 'windows/SafeLog.ps1')
 Import-Module (Join-Path $root 'windows/Core.psm1') -Force -DisableNameChecking
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'windows/Engine.ps1'),[ref]$tokens,[ref]$errors)

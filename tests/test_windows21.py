@@ -87,6 +87,31 @@ class Windows21(unittest.TestCase):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 profile.import_profile(dict(out,selection={**out['selection'],key:value}))
 
+    def test_resume_220_commander_selection(self):
+        self.cfg.update(commander=True,server_role='full',fields=['anamnese','sozialanamnese','sonografie'],
+                        prompt='private',multilingual_prompt='private',server_token='private')
+        with tempfile.TemporaryDirectory() as td:
+            for ms in (700,2000,4000,6000,8000):
+                self.cfg['asr_lead_ms']=ms
+                profile.checkpoint(Path(td),self.cfg)
+                result=profile.previous(Path(td))
+                self.assertEqual(result['asr_lead_ms'],ms)
+                self.assertEqual(result['fields'],self.cfg['fields'])
+                self.assertNotIn('private',json.dumps(result))
+        legacy=dict(format=profile.LEGACY_FORMAT,selection={k:result[k] for k in profile.FIELDS})
+        self.assertEqual(set(profile.import_profile(legacy)),set(profile.FIELDS))
+        for key,value in [('asr_lead_ms',True),('asr_lead_ms',3000),('server_role','unknown'),
+                          ('fields',[]),('fields',['bad']),('fields',None),('token','private')]:
+            with self.subTest(key=key,value=value),self.assertRaises(ValueError):
+                profile.import_profile(dict(format=profile.FORMAT,selection={**result,key:value}))
+        for role in ('asr','diar','llm','llm_diar'):
+            self.cfg['server_role']=role
+            chosen=profile.export_profile(self.cfg)['selection']
+            self.assertEqual('asr_lead_ms' in chosen,role=='asr')
+            self.assertEqual('fields' in chosen,role in ('llm','llm_diar'))
+        self.cfg.update(mode='client')
+        self.assertEqual(set(profile.export_profile(self.cfg)['selection']),set(profile.FIELDS))
+
     def test_recovery_requires_new_review(self):
         self.request()
         with tempfile.TemporaryDirectory() as td:

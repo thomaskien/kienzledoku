@@ -12,20 +12,22 @@ Der gemeinsame Installer richtet je nach Auswahl Arbeitsplatz, Praxisserver oder
 
 | Plattform | Download |
 | --- | --- |
-| [macOS 2.1.5](docs/installation.md#macos) · Arbeitsplatz für Intel und Apple Silicon | [Universal-Client (DMG)](https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/KienzleDoku-2.1.5-macOS-Universal-nur-Client.dmg) |
-| [macOS 2.1.5](docs/installation.md#commander-auf-apple-silicon-einrichten) · Apple Silicon mit lokalem Commander | [Mit Serverkomponente (DMG)](https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/KienzleDoku-2.1.5-macOS-Apple-Silicon-mit-Serverkomponente.dmg) |
-| Ubuntu 24.04 oder 26.04 LTS · [Linux 2.1.5 x86_64](docs/installation.md#linux) | [Komplettpaket (tar.gz)](https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/kienzledoku-2.1.5-linux-x86_64.tar.gz) |
-| [Windows 2.1.6 x64](docs/installation.md#windows) · Arbeitsplatz, Server oder beides | [Setup (EXE)](https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/kienzledoku-2.1.6-windows-x64-setup.exe) · [ZIP-Paket](https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/kienzledoku-2.1.6-windows-x64.zip) |
+| [macOS 2.2.3](docs/installation.md#macos) · Arbeitsplatz für Intel und Apple Silicon | [Universal-Client (DMG)](https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/KienzleDoku-2.2.3-macOS-Universal-nur-Client.dmg) |
+| [macOS 2.2.3](docs/installation.md#commander-auf-apple-silicon-einrichten) · Apple Silicon mit lokalem Commander | [Mit Serverkomponente (DMG)](https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/KienzleDoku-2.2.3-macOS-Apple-Silicon-mit-Serverkomponente.dmg) |
+| Ubuntu 24.04 oder 26.04 LTS · [Linux 2.2.3 x86_64](docs/installation.md#linux) | [Komplettpaket (tar.gz)](https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/kienzledoku-2.2.3-linux-x86_64.tar.gz) |
+| [Windows 2.2.3 x64](docs/installation.md#windows) · Arbeitsplatz, Server oder beides | [Setup (EXE)](https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/kienzledoku-2.2.3-windows-x64-setup.exe) · [ZIP-Paket](https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/kienzledoku-2.2.3-windows-x64.zip) |
 
-[GitHub-Release](https://github.com/thomaskien/kienzledoku/releases/tag/v2.1.6) · [SHA-256-Prüfsummen](https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/SHA256SUMS) · [Hugging-Face-Zugang für die Sprechertrennung](docs/installation.md#hugging-face-token-einrichten)
+[GitHub-Release](https://github.com/thomaskien/kienzledoku/releases/tag/v2.2.3) · [SHA-256-Prüfsummen](https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/SHA256SUMS) · [Hugging-Face-Zugang für die Sprechertrennung](docs/installation.md#hugging-face-token-einrichten)
 
-**Quellcode der jeweiligen Pakete** · [macOS 2.1.5](https://github.com/thomaskien/kienzledoku/tree/6f838c86446a8aec64b7eed159294166ded5d7ee) · [Linux 2.1.5](https://github.com/thomaskien/kienzledoku/tree/c50c2e9bcdabca57b00301aa2eb5d28921a83bd9) · [Windows 2.1.6](https://github.com/thomaskien/kienzledoku/tree/22f1f6b831e768b6a5c7e55c5b3ccd041e22cfcf)
+**Quellcode der jeweiligen Pakete** · [macOS 2.2.3](https://github.com/thomaskien/kienzledoku/tree/e45a7c2acc82a327936c0e38d523086127bf8713) · [Linux 2.2.3](https://github.com/thomaskien/kienzledoku/tree/68c4503340c47ad92a924441311a62bc28a015ba) · [Windows 2.2.3](https://github.com/thomaskien/kienzledoku/tree/d8b54ee42bf8bb0928531cd0f770f74594cea815)
 
 Für die Installation das passende Paket aus der Tabelle verwenden. Die drei Quellstände enthalten die jeweiligen plattformspezifischen Anpassungen. Der gemeinsame Entwicklungsstand unter `main` führt die Änderungen an Record und Commander zusammen. Die automatisch erzeugten Quellarchive auf der Release-Seite enthalten diesen gemeinsamen Stand.
 
+**Beim Update auf 2.2.3** aktualisieren Sie Commander und alle Arbeitsplätze mit Record zusammen. Record zeigt [Vorschläge zu Dosierungen](docs/bedienung.md#dosierungsvorschläge-prüfen) zur Bestätigung an. Den deutschen Whisper-Vorlauf können Sie am Commander einstellen. Die zusätzliche Sozialanamnese ist standardmäßig ausgeschaltet.
+
 **Am Mac** die „KienzleDoku Installer.app“ direkt im geöffneten DMG starten. Für Record, Diktat, SMS und die lokale Befundwand wird externes [CPython 3.12](docs/installation.md#python-312-installieren) benötigt. Der lokale Commander erfordert Apple Silicon und macOS ab 14.
 
-**Bei Nutzung der Datenpflege zuerst den Server auf 1.1.0 aktualisieren**, danach die Arbeitsplätze auf Connect 2.2.0. Bei einer Neueinrichtung ist die IP-Beschränkung der iPad-Verwaltung ausgeschaltet. Ohne Beschränkung kann jeder Rechner mit Zugriff auf den Dienst ohne Verwaltungs-PIN iPads für die gesamte Praxis hinzufügen oder löschen. Bestehende Beschränkungen bleiben beim Update voreingestellt. [Datenpflege einrichten](docs/installation.md#datenpflege-einrichten-oder-aktualisieren)
+**Bei Nutzung der Datenpflege zuerst den Server auf 1.1.1 aktualisieren**, danach die Arbeitsplätze auf Connect 2.2.0. Bei einer Neueinrichtung ist die IP-Beschränkung der iPad-Verwaltung ausgeschaltet. Ohne Beschränkung kann jeder Rechner mit Zugriff auf den Dienst ohne Verwaltungs-PIN iPads für die gesamte Praxis hinzufügen oder löschen. Bestehende Beschränkungen bleiben beim Update voreingestellt. [Datenpflege einrichten](docs/installation.md#datenpflege-einrichten-oder-aktualisieren)
 
 **Unter Linux** können Sie auch den [Kurzaufruf für Commander oder Record](docs/installation.md#server-mit-einem-kurzen-aufruf-installieren) verwenden.
 

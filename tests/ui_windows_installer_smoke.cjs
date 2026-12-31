@@ -16,7 +16,7 @@ assert.equal(fixture.status,0,fixture.stderr);const bootstrap=JSON.parse(fixture
  const browser=await chromium.launch({channel:'chrome',headless:true});
  try{
  const page=await browser.newPage({viewport:{width:1280,height:900}});page.setDefaultTimeout(6000);page.on('pageerror',e=>console.error(e));const errors=[];page.on('pageerror',e=>errors.push(e.message));
- let sent=null;let status=0;let fail=false;const messages=[];
+ let sent=null;let status=0;let fail=false;const messages=[];let cleanCalls=0;
  await page.exposeFunction('nativeTestMessage',m=>messages.push(m));
  await page.addInitScript(()=>{window.chrome=window.chrome||{};window.chrome.webview={postMessage:m=>window.nativeTestMessage(m)};});
  await page.route('http://127.0.0.1:18772/**',async route=>{
@@ -31,6 +31,13 @@ assert.equal(fixture.status,0,fixture.stderr);const bootstrap=JSON.parse(fixture
   else if(endpoint==='/api/install'){sent=route.request().postDataJSON();status=0;data={started:true};}
   else if(endpoint==='/api/status'){status++;data=fail?{running:false,stage:'network',completed:['service'],error:'Synthetischer Update-Konflikt – Firewall für TCP 8445 – New-NetFirewallHyperVRule fehlgeschlagen. Zugriff verweigert',message:'Aufnahmefenster schließen',progress:5,logs:['Update-Sperre erkannt']}:{running:status<3,done:status>=3,progress:status*33,can_cancel:false,message:'Client und VAD prüfen',logs:['Client prüfen'],firewall_warning:sent.mode==='combined'?'Hyper-V-Firewall für TCP 8445 bitte prüfen.':'',client_installed:true,launch_url:'kienzledoku://record?kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}'};}
   else if(endpoint==='/api/diagnostics')data={path:'Testausgabe.zip'};
+  else if(endpoint==='/api/server/fresh'){
+   assert.deepEqual(route.request().postDataJSON(),{});
+   cleanCalls++;
+   if(cleanCalls===1)data={done:true,cancelled:true};
+   if(cleanCalls===2)data={done:false,error:'Bereinigung unterbrochen'};
+   if(cleanCalls===3){bootstrap.overview.fresh=true;data={done:true,target:'synthetic'};}
+  }
   else if(endpoint==='/api/probe')data={fields:['anamnese','befund','ekg','sonografie','therapie','prozedere','notiz'],prompt:'REMOTE PROMPT',profiles:[{label:'Gründlich',model_label:'Gemma 4 12B Q8'}]};
   else if(endpoint==='/api/uninstall')data={client:true,server:true,models:true,settings:true,unsafe:[]};
   else throw Error('Unexpected endpoint '+endpoint);
@@ -38,6 +45,29 @@ assert.equal(fixture.status,0,fixture.stderr);const bootstrap=JSON.parse(fixture
  });
  await page.goto('http://127.0.0.1:18772/');await page.locator('#loading').waitFor({state:'detached'});
  assert.match(await page.locator('.brand').textContent(),/Windows/);
+ await page.locator('#save-history').click();
+ await page.locator('#saved-history').getByText(/Testausgabe.zip/).waitFor();
+ assert.equal(sent,null);
+ assert(!await page.locator('#fresh-panel').isVisible());
+ bootstrap.overview.machine_root='C:\\kienzledoku';
+ await page.reload();await page.locator('#fresh-server').click();
+ await page.locator('#fresh-status').getByText(/Abgebrochen/).waitFor();
+ await page.locator('#fresh-server').click();await page.locator('#fresh-diagnostics').click();
+ await page.locator('#fresh-status').getByText(/Testausgabe.zip/).waitFor();
+ await page.locator('#fresh-server').click();await page.locator('#fresh-ready').waitFor({state:'visible'});
+ assert.equal(sent,null);assert.equal(cleanCalls,3);
+ delete bootstrap.overview.machine_root;delete bootstrap.overview.fresh;
+ bootstrap.resume={mode:'server',commander:true,server_role:'asr',asr_lead_ms:6000};
+ await page.reload();await page.locator('#resume-plan').click();
+ assert.equal(await page.locator('#asr_lead_ms').inputValue(),'6000');
+ assert.equal(await page.locator('input[name=server_role]:checked').inputValue(),'asr');
+ bootstrap.resume={mode:'server',commander:true,server_role:'llm',fields:['anamnese','sozialanamnese']};
+ await page.reload();await page.locator('#resume-plan').click();
+ assert(await page.locator('#field-list input[value=sozialanamnese]').isChecked());
+ assert(!(await page.locator('#field-list input[value=befund]').isChecked()));
+ assert(await page.locator('#asr_lead_ms').evaluate(el=>!!el.closest('.hidden')));
+ delete bootstrap.resume;
+ await page.reload();await page.locator('#loading').waitFor({state:'detached'});
  assert.equal(await page.locator('input[name=mode]:checked').inputValue(),'client');
  assert(await page.locator('#workstation-options').isVisible());
  assert(!await page.locator('#service-options').isVisible());
@@ -45,6 +75,9 @@ assert.equal(fixture.status,0,fixture.stderr);const bootstrap=JSON.parse(fixture
  assert.equal(await page.locator('#install_directory').inputValue(),'C:\\kienzledoku');
  await page.locator('#install_directory').fill('D:\\kienzledoku');
  assert.equal(await page.locator('#cache_directory').inputValue(),'D:\\kienzledoku\\Modelle');
+ assert.equal(await page.locator('#keep_downloads').inputValue(),'yes');
+ await page.locator('#keep_downloads').selectOption('no');
+ assert.match(await page.locator('#archive-info').innerText(),/SHA-256/);
  await page.locator('#keep_downloads').selectOption('yes');
  assert.match(await page.locator('#archive-info').innerText(),/Windows-Archiv/);
  await page.locator('#commander').uncheck();
@@ -120,6 +153,8 @@ assert.equal(fixture.status,0,fixture.stderr);const bootstrap=JSON.parse(fixture
  await page.locator('#gpu-llm').selectOption('GPU-00000000-0000-0000-0000-000000000002');
  const estimates = page.locator('#gpu-estimate');
  assert.match(await estimates.innerText(),/GPU 0.*GPU 1/s);
+ assert.equal(await page.locator('#asr_lead_ms').inputValue(),'4000');
+ await page.locator('#asr_lead_ms').selectOption('8000');
  await page.locator('#asr_model').selectOption('large-v3');
  await page.locator('#diarization_mode').selectOption('with_asr');
  assert.match(await estimates.locator('.error').innerText(),/GPU 0.*5\.160 von 4\.096/);
@@ -168,6 +203,9 @@ assert.equal(fixture.status,0,fixture.stderr);const bootstrap=JSON.parse(fixture
  await page.locator('#windows-advanced summary').click();await page.locator('#wsl_ram_gib').selectOption('28');
  await page.screenshot({path:'/private/tmp/kienzledoku-win172-wizard.png'});
  await page.locator('#next').click();assert.equal(await page.locator('#prompt-encoding-notice').isVisible(),true);
+ const social=page.locator('#field-list input[value=sozialanamnese]');
+ assert.deepEqual((await page.locator('#field-list input').evaluateAll(nodes=>nodes.map(n=>n.value))).slice(0,2),['anamnese','sozialanamnese']);
+ assert(!(await social.isChecked()));await social.check();
  await page.locator('#multilingual_prompt').fill('Test');
  await page.locator('#reset-multilingual').click();
  assert.equal(await page.locator('#multilingual_prompt').inputValue(),bootstrap.default_multilingual_prompt);
@@ -175,6 +213,7 @@ assert.equal(fixture.status,0,fixture.stderr);const bootstrap=JSON.parse(fixture
  await page.locator('#prompt').fill('Vorläufige Änderung');await page.locator('#reset-prompt').click();assert.equal(await page.locator('#prompt').inputValue(),bootstrap.default_prompt);assert((await page.locator('#prompt').inputValue()).includes('ausschließlich'));
  await page.locator('#prompt').fill('Äußere Befunde: Übelkeit, Größe – vollständig dokumentieren.');await page.locator('#field-list input[value=ekg]').check();
  await page.locator('#next').click();
+ assert.equal(sent.asr_lead_ms,8000);assert(sent.fields.includes('sozialanamnese'));
  assert.equal(sent.reanalysis_unload,'always');assert.deepEqual(sent.cleanup_models,['9b-q6']);assert.equal(sent.cleanup_confirmed,true);
  assert.deepEqual(sent.gpu_uuids,{asr:'GPU-00000000-0000-0000-0000-000000000001',diar:'GPU-00000000-0000-0000-0000-000000000001',llm:'GPU-00000000-0000-0000-0000-000000000002'});assert.equal(sent.quality_models.basis,'gemma4-e4b-qat-q4');assert.equal(sent.mode,'combined');assert.equal(sent.parallel_model,'gemma12-q8');assert.equal(sent.default_model,'gemma12-q8');assert.equal(sent.wsl_ram_gib,28);assert.equal(sent.diarization_mode,'with_asr');assert.equal(sent.quality_models.sehr_gruendlich,'27b-q4');assert.equal(sent.prompt,'Äußere Befunde: Übelkeit, Größe – vollständig dokumentieren.');assert(sent.fields.includes('ekg'));
  fail=true;await page.locator('#next').click();await page.locator('#retry-install').waitFor({state:'visible'});assert.match(await page.locator('#install-error').textContent(),/Update-Konflikt/);

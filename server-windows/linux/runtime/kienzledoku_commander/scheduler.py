@@ -310,7 +310,8 @@ class Commander(BenchmarkMixin):
             self._pending.appendleft(job)
             self._return_after_llm = True
         else:
-            self._complete(job, error=BackendFailure())
+            self._complete(job, error=BackendFailure(reason=getattr(error, 'reason', None),
+                                                      http_status=getattr(error, 'http_status', None)))
 
     def _finished(self, job, future):
         with self._condition:
@@ -481,7 +482,7 @@ class Commander(BenchmarkMixin):
                     self._baseline_retry_at = time.monotonic() + 30
                 if selected and selected in self._pending:
                     self._pending.remove(selected)
-                    self._failed(selected, BackendFailure())
+                    self._failed(selected, BackendFailure(reason='load'))
             self._condition.notify_all()
 
     def _mac_reanalysis(self, job):

@@ -55,7 +55,11 @@ try:
     universal_models = client.request('/universal/v1/models')['data']
     assert {m['id'] for m in universal_models} == {p['id'] for p in offered}
     assert universal_models[0]['id'] == 'gemma12_q8'
-    assert 'multilingual_prompt' in client.documentation_settings()
+    documentation = client.documentation_settings()
+    assert documentation['asr_lead_ms'] == 4000
+    for key in ('prompt', 'multilingual_prompt'):
+        assert 'Korrekturvorschlag' not in documentation[key]
+        assert 'Einnahmehäufigkeit' not in documentation[key]
     for item in raw_profiles:
         assert item['label'] == LABELS.get(item['id'], profiles[item['id']]['label'])
         assert item['model_label'] == profiles[item['id']]['label']

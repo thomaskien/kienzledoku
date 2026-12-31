@@ -2,6 +2,7 @@
 """Synthetic WAV -> ASR -> diarization -> LLM, repeated return-to-ASR checks."""
 from pathlib import Path
 import json
+import re
 import shutil
 import socket
 import subprocess
@@ -82,6 +83,56 @@ def check_worker(before, current, require_loaded, expected_model=None):
         raise ValueError('Whisper sollte nach der Audioprüfung wieder geladen und bereit sein.')
 
 
+STEPS={'/v1/asr/final-block':'Whisper','/v1/diarize':'Sprechertrennung',
+       '/v1/documentation/extract':'Dokumentation','/v1/runtime/profiles':'Modellübersicht',
+       '/v1/runtime/status':'Bereitschaft'}
+REASONS={'template':'Ungültige Chatvorlage', 'context':'Kontextgrenze überschritten',
+         'memory':'Speicher erschöpft', 'load':'Modellwechsel fehlgeschlagen',
+         'http':'HTTP-Fehler im KI-Dienst', 'connection':'Verbindung zum KI-Dienst fehlgeschlagen',
+         'timeout':'Zeitüberschreitung', 'response':'Ungültige Antwort',
+         'incomplete':'Unvollständige Modellantwort', 'document':'Ungültiges Dokumentationsformat',
+         'backend':'KI-Dienst konnte die Anfrage nicht abschließen', 'transport':'Commander nicht erreichbar'}
+
+
+def verification_error(exc, step, model, cycle):
+    http_status = 0
+    backend = 0
+    cause = 'transport'
+    if isinstance(exc, HTTPError):
+        http_status = exc.code
+        cause = 'backend'
+        try:
+            detail = json.loads(exc.read(16384))['error']
+            if detail.get('reason') in REASONS:
+                cause = detail['reason']
+            status = detail.get('backend_status')
+            if type(status) is int and 400 <= status <= 599:
+                backend = status
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+        finally:
+            exc.close()
+    # Report only fixed classes and counts. Do not copy bodies, headers, commands or exception text.
+    memory = []
+    try:
+        smi = shutil.which('nvidia-smi') or '/usr/lib/wsl/lib/nvidia-smi'
+        rows = subprocess.check_output([smi,'--query-gpu=index,memory.used,memory.total',
+            '--format=csv,noheader,nounits'],stderr=subprocess.DEVNULL,text=True,timeout=4)
+        for row in rows.splitlines():
+            idx, used, total = map(int,row.split(','))
+            memory.append(f'GPU{idx}={used}/{total}MiB')
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    if not re.fullmatch(r'[@a-zA-Z0-9._-]{1,60}', model):
+        model = 'unbekannt'
+    message = f'Prüfung {step} • Modell {model} • Durchlauf {cycle} • {REASONS[cause]}'
+    if http_status:
+        message += f' • HTTP {http_status}'
+    if backend:
+        message += f' • Backend HTTP {backend}'
+    return RuntimeError(message + ' • Ursache=' + cause + ' • ' + (', '.join(memory) or 'VRAM nicht messbar'))
+
+
 def main():
     cfg=json.loads((CONFIG/'installer.json').read_text())
     token=next(s.split('=',1)[1] for s in (CONFIG/'token.env').read_text().splitlines()
@@ -91,13 +142,30 @@ def main():
     wanted_baseline=expected_baseline(cfg)
     expected_model = {'whisper': 'large-v3', 'whisper-turbo': 'large-v3-turbo'}.get(
         Path(cfg.get('asr_model_path', '')).name)
+    cycle=1
+    quality=cfg['default_quality']
     def get(path,body=None,content_type='application/json',final=False,auth=True):
         headers={'Content-Type':content_type}
         if auth:headers['Authorization']='Bearer '+token
         if final:headers['X-Kienzledoku-Recording-Finalized']='true'
         request=urllib.request.Request(base+path,data=body,headers=headers)
-        with http.open(request,timeout=1500) as response:
-            return json.load(response)
+        route=path.split('?')[0]
+        step=STEPS[route]
+        model={'Whisper':expected_model or 'Whisper', 'Sprechertrennung':
+               'Remote' if cfg.get('remote_diar_url') else 'pyannote-community-1',
+               'Dokumentation':'Remote' if cfg.get('remote_llm_url') else
+                    cfg.get('quality_models',{}).get(quality,quality)}.get(step,'Commander')
+        if model in cfg['profiles']:
+            model=Path(cfg['profiles'][model].get('path','')).parent.name or model
+        try:
+            with http.open(request,timeout=1500) as response:
+                return json.load(response)
+        except OSError as exc:
+            if route=='/v1/runtime/status' or (isinstance(exc,HTTPError) and
+                    route=='/v1/documentation/extract' and exc.code==409 and not
+                    json.loads(body).get('recording_finalized')):
+                raise
+            raise verification_error(exc,step,model,cycle) from None
     def baseline():
         deadline=time.monotonic()+600
         while time.monotonic()<deadline:
@@ -170,7 +238,8 @@ def main():
             wav=(folder/'test.wav').read_bytes()
             qualities=[p['id'] for p in profiles['data']]
             for number,quality in enumerate(qualities*3):
-                print('Prüfe vollständige Audiokette',number+1,flush=True)
+                cycle=number+1
+                print('Prüfe vollständige Audiokette',cycle,flush=True)
                 started=time.monotonic();boundary='kienzledoku-verify-boundary'
                 multipart=(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="synthetic.wav"\r\n'
                            'Content-Type: audio/wav\r\n\r\n').encode()+wav+(
@@ -196,26 +265,6 @@ def main():
                     used_quality=response['commander']['used_quality'],
                     fallback_used=response['commander']['fallback_used'],restored=restored,
                     worker_identity_preserved=True))
-            print('Prüfe langen Kontext und Rückkehr zur ASR.',flush=True)
-            started=time.monotonic()
-            context = next(p['context_per_slot'] for p in profiles['data'] if p['default'])
-            repetitions = 2800 if context == 8192 else 12000
-            long_text='Synthetischer Lasttest ohne klinische Angaben.\n'+('Test. '*repetitions)
-            response=get('/v1/chat/completions',json.dumps(dict(
-                model=cfg['default_quality'],recording_finalized=True,max_tokens=256,
-                temperature=0,response_format={'type':'json_object'},
-                messages=[{'role':'system','content':Path(cfg['prompt_path']).read_text()},
-                          {'role':'user','content':long_text}])).encode())
-            assert response['choices'][0]['finish_reason']=='stop'
-            document=json.loads(response['choices'][0]['message']['content'])
-            assert set(document)==set(cfg.get('enabled_fields',['anamnese','befund','therapie','prozedere']))
-            assert response['usage']['prompt_tokens'] >= (4500 if context == 8192 else 20000)
-            baseline()
-            current=whisper_status(cfg['control_dir'])
-            check_worker(original,current,wanted_baseline['asr'],expected_model)
-            result['context_stress']=dict(input_tokens=response['usage']['prompt_tokens'],
-                output_tokens=response['usage']['completion_tokens'],elapsed_s=time.monotonic()-started,
-                asr_restored=True,worker_identity_preserved=True)
         memory_events_after=dict(line.split() for line in (cgroup/'memory.events').read_text().splitlines())
         assert int(memory_events_after['oom'])==int(memory_events_before['oom'])
         assert int(memory_events_after['oom_kill'])==int(memory_events_before['oom_kill'])

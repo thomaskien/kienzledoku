@@ -37,7 +37,7 @@ def document(raw, fields=None):
             value.encode("utf-8")
         return parsed
     except (ValueError, TypeError, AttributeError):
-        raise BackendFailure("Das LLM hat keine vollständige Dokumentation geliefert.") from None
+        raise BackendFailure("Das LLM hat keine vollständige Dokumentation geliefert.", reason='document') from None
 
 
 class Runtime:
@@ -185,9 +185,28 @@ class Runtime:
                 if len(result) > MAX_REPLY:
                     raise BackendFailure()
                 return json.loads(result)
-        except (OSError, ValueError, HTTPError, URLError):
-            # Backend errors can echo a prompt, filename or transcript. Never expose them.
-            raise BackendFailure() from None
+        except HTTPError as exc:
+            reason = 'http'
+            try:
+                # Only classify known diagnostics. Backends may echo private requests.
+                body = exc.read(16384).lower()
+                if b'system message must be at the beginning' in body or b'unable to generate parser for this template' in body:
+                    reason = 'template'
+                elif b'exceed_context_size' in body or b'exceeds the available context' in body:
+                    reason = 'context'
+                elif b'out of memory' in body or b'cudaerrormemoryallocation' in body:
+                    reason = 'memory'
+            except Exception:
+                pass
+            finally:
+                exc.close()
+            raise BackendFailure(reason=reason, http_status=exc.code) from None
+        except TimeoutError:
+            raise BackendFailure(reason='timeout') from None
+        except (OSError, URLError):
+            raise BackendFailure(reason='connection') from None
+        except ValueError:
+            raise BackendFailure(reason='response') from None
 
     def remote_get(self, path, role="llm"):
         target = getattr(self.settings, "remote_" + role + "_url", "")
@@ -359,7 +378,7 @@ class Runtime:
         try:
             choice = value["choices"][0]
             if choice.get("finish_reason") != "stop":
-                raise BackendFailure("Die LLM-Antwort wurde nicht vollständig abgeschlossen.")
+                raise BackendFailure("Die LLM-Antwort wurde nicht vollständig abgeschlossen.", reason='incomplete')
             parsed = document(choice["message"]["content"], job.payload.get("fields"))
             choice["message"]["content"] = json.dumps(parsed, ensure_ascii=False)
         except (KeyError, IndexError, TypeError):

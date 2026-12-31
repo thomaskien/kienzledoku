@@ -29,7 +29,7 @@ function Get-KdDigest($Value) {
 function Get-KdSettingsHash($Settings,[string]$Code) {
     # Ignore run-specific paths, job IDs and legacy forwarding. A direct listener is part of the service.
     $values=[ordered]@{code=$Code}
-    foreach($key in @('Version','Commander','ServerRole','Models','DefaultModel','QualityModels','WslRamGiB','GpuIndex','GpuUuids','ParallelModel','AudioCache','AuthEnabled','AsrModel','AsrOnDemand','Diarization','DiarizationMode','RemoteLlmUrl','RemoteDiarUrl','ReanalysisUnload','EnabledFields','PromptText','MultilingualPromptText','KeepDownloads','Verify','CleanupIds','T2medTarget','CdnPort','DirectCommanderAddress','ModulePorts','Services','DisabledServices','BefundwandPrivateApache')){
+    foreach($key in @('Version','Generation222','Commander','ServerRole','Models','DefaultModel','QualityModels','WslRamGiB','GpuIndex','GpuUuids','ParallelModel','AudioCache','AuthEnabled','AsrModel','AsrLeadMs','AsrOnDemand','Diarization','DiarizationMode','RemoteLlmUrl','RemoteDiarUrl','ReanalysisUnload','EnabledFields','PromptText','MultilingualPromptText','KeepDownloads','Verify','CleanupIds','T2medTarget','CdnPort','DirectCommanderAddress','ModulePorts','Services','DisabledServices','BefundwandPrivateApache')){
         if($Settings.PSObject.Properties[$key]){$values[$key]=$Settings.$key}
     }
     if($Settings.PSObject.Properties['ModulePorts'] -and $Settings.ModulePorts.Count){$values['ModuleAddress']=$Settings.ModuleAddress}
@@ -46,7 +46,7 @@ function Save-KdCompleted($Marker,[string]$Key,[string]$Owner,[string]$Stamp){
     Write-Json $Marker @{Schema=1;Key=$Key;Owner=$Owner;Stamp=$Stamp}
 }
 function Get-KdServiceKey($Settings,[string]$Server,$InputData) {
-    $files=@('VERSION','linux-payload.tar','suite.tar.gz','KienzleDokuService.exe','windows\Service.ps1','windows\Engine.ps1','windows\CommanderNetwork.ps1','windows\SetupProgress.ps1','windows\ModuleFirewall.ps1','windows\Core.psm1','models.json','audio-files.json','audio-turbo-files.json','windows\suite_wsl.py')
+    $files=@('VERSION','linux-payload.tar','suite.tar.gz','KienzleDokuService.exe','windows\Service.ps1','windows\Migration.ps1','windows\MigrationDisk.cs','windows\Engine.ps1','windows\CommanderNetwork.ps1','windows\SetupProgress.ps1','windows\ModuleFirewall.ps1','windows\Core.psm1','models.json','audio-files.json','audio-turbo-files.json','windows\suite_wsl.py')
     $ids=@(foreach($name in $files){(Get-FileHash -LiteralPath (Join-Path $Server $name) -Algorithm SHA256).Hash})
     $plans=@(foreach($item in @($InputData.service_pins | Where-Object {$_})){[string]$item.sha256})
     $actions=@{}

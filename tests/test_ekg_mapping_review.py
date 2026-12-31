@@ -118,6 +118,35 @@ class EKGMappingReviewTests(unittest.TestCase):
         status = int(head.split(b"\r\n", 1)[0].split()[1])
         return status, response_body, head
 
+    def test_soz_opt_in_and_separate_son_code(self):
+        page = self._request("GET", "/", headers={"Cookie": self.cookie})
+        self.assertNotIn(b'id="sozialanamnese"', page[1])
+        fields = ("sozialanamnese", "sonografie")
+        self.state.active_fields = fields
+        self.state.documentation = empty_documentation(fields)
+        page = self._request("GET", "/", headers={"Cookie": self.cookie})
+        self.assertIn(b'id="sozialanamnese" name="sozialanamnese"', page[1])
+        form = urllib.parse.urlencode(dict(
+            csrf=self.state.csrf, do="write", reviewed="yes",
+            review_revision=str(self.state.review_revision), output_mode="structured",
+            single_code="KI", sozialanamnese="SYNTHETIC-SOCIAL", sonografie="SYNTHETIC-SONO"))
+        reply = self._request("POST", "/action", form, {
+            "Cookie": self.cookie, "Content-Type": "application/x-www-form-urlencoded"})
+        self.assertEqual(200, reply[0])
+        self.assertEqual(1, len(self.opener.requests))
+        entries = json.loads(self.opener.requests[0][0].data)["entry"]
+        self.assertEqual([("SOZ", "SYNTHETIC-SOCIAL"), ("SON", "SYNTHETIC-SONO")], [
+            (e["resource"]["extension"][0]["valueString"], e["resource"]["valueString"])
+            for e in entries])
+        empty = dict(sozialanamnese="  ", sonografie="SYNTHETIC-SONO")
+        self.assertEqual(["Sonografie"], [label for label, _ in
+            self.client.build_documentation_resources(empty, "structured", "KI", fields)])
+        single = self.client.build_documentation_resources(
+            dict(empty, sozialanamnese="SYNTHETIC-SOCIAL"), "single", "KI", fields)
+        self.assertEqual(1, len(single))
+        self.assertEqual("KI", single[0][1]["extension"][0]["valueString"])
+        self.assertIn("SOZIALANAMNESE\nSYNTHETIC-SOCIAL", single[0][1]["valueString"])
+
     def test_form_post_keeps_distinct_values_and_codes_in_wire_json(self):
         page = self._request("GET", "/", headers={"Cookie": self.cookie})
         self.assertEqual(200, page[0])

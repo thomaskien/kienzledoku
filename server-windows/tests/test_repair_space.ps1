@@ -1,6 +1,7 @@
 ﻿$ErrorActionPreference='Stop'
 Set-StrictMode -Version 2
 $root=Split-Path -Parent $PSScriptRoot
+. (Join-Path $root 'windows/SafeLog.ps1')
 $module=Import-Module (Join-Path $root 'windows/Core.psm1') -Force -PassThru -DisableNameChecking
 $script:Passed=0
 function Assert($Value,[string]$Message){if(-not $Value){throw $Message}}

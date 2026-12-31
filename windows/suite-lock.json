@@ -1,7 +1,7 @@
 {
   "suite.tar.gz": {
-    "file": "linux-2.1.4/kienzledoku-2.1.4-linux-x86_64.tar.gz",
-    "sha256": "d97b1a3a06f55dac2f738e962e209d87e7fe03fd39d0f36d31fdf31b8c68dd8b"
+    "file": "linux-2.2.0/kienzledoku-2.2.0-linux-x86_64.tar.gz",
+    "sha256": "d39877d31953b9ffb5b7d9099e62590229341c0e3aa0f03b7c4b21a050c2e18c"
   },
   "sms.zip": {
     "file": "kienzledoku-sms-2.1.2/kienzledoku-sms-2.1.2-windows-x86_64-workstation.zip",

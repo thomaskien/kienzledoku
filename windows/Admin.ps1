@@ -1,5 +1,5 @@
 # Privileged steps only. Record and the T2med protocol belong to the desktop user.
-param([Parameter(Mandatory=$true)][string]$Request,[string]$OwnerSid,[ValidatePattern('^[0-9a-f]{32}$')][string]$Id)
+param([Parameter(Mandatory=$true)][string]$Request,[string]$OwnerSid,[ValidatePattern('^[0-9a-f]{32}$')][string]$Id,[switch]$PrepareFresh)
 $ErrorActionPreference='Stop'
 $server=Join-Path $PSScriptRoot 'server'
 Import-Module (Join-Path $server 'windows\Core.psm1') -Force
@@ -290,6 +290,7 @@ function Install-Service {
     $acct='KDService'
     $current=Get-Service $svc -ErrorAction SilentlyContinue
     if($installed){
+        if($installed.Reset222){throw 'Die Bereinigung wurde unterbrochen. Bitte zuerst „Server bereinigen“ erneut aufrufen.'}
         if($installed.Root -ne $base){throw 'Vorhandenen Dienst am bisherigen Speicherort aktualisieren.'}
         $sid=$installed.Sid
         if((Get-LocalUser $acct).SID.Value -ne $sid){throw 'Das Dienstkonto hat sich geändert.'}
@@ -305,12 +306,27 @@ function Install-Service {
         Set-ItemProperty $reg Root $base
         Set-ItemProperty $reg Sid $sid
     }
+    Confirm-KdServiceIdentity $base $sid $current
+    if($installed.OwnerSid -and $installed.OwnerSid -ne $OwnerSid){throw 'Bitte das ursprüngliche Windows-Konto für die Übernahme verwenden.'}
+    if($installed.Migration221 -and ($installed.Migration221|ConvertFrom-Json).User -ne $OwnerSid){throw 'WSL-Migration im ursprünglichen Konto fortsetzen.'}
     foreach($part in 'Config','Logs','Modelle','Temp','WSL'){
         $path=Join-Path $base $part
+        # Existing WSL folders already have their service ACL. Avoid recursively
+        # propagating inherited permissions onto any as-yet unverified VHDX.
+        if($part -eq 'WSL' -and (Test-Path -LiteralPath $path)){Check-Path $path;continue}
         Safe-Dir $path
         Protect $path $sid M -ReadUser:($part -in @('Logs','Modelle'))
     }
     $cfg=Read-Json "$state\pending-install.json"
+    $generation=Get-KdGeneration $installed
+    if((Get-KdGeneration $cfg) -ne $generation -or ($generation -and $ui.legacy_disk)){
+        throw 'Die aktive WSL-Einrichtung hat sich geändert. Bitte Setup neu starten.'
+    }
+    $diskDirectory=Get-KdWslDirectory $base $installed
+    if($generation){
+        if(Test-Path -LiteralPath $diskDirectory){Check-Path $diskDirectory}
+        else{Safe-Dir $diskDirectory;Protect $diskDirectory $sid M}
+    }
     $pendingMarker="$base\Config\setup-firewall-pending.json"
     if(($installed.Ready -or (Test-Path -LiteralPath $pendingMarker)) -and $installed.OwnerSid -and $installed.OwnerSid -ne $OwnerSid){
         throw 'Für die Übernahme der bisherigen persönlichen Einstellungen das ursprüngliche Installationskonto verwenden.'
@@ -322,10 +338,43 @@ function Install-Service {
     $save="$base\Config\service.json"
     $before=$null
     if(Test-Path $save){$before=Read-Json $save}
+    if($before -and ($before.Base -ne $base -or (Get-KdGeneration $before) -ne $generation)){throw 'Die vorhandene Dienstkonfiguration passt nicht zum Zielordner.'}
+    $hasDisk=Test-KdFile (Join-Path $diskDirectory 'ext4.vhdx')
+    $hasRemainder=Test-KdFile (Join-Path $diskDirectory 'migration.vhdx')
+    # Snapshot before rollback can change the evidence. Never serialize the actual configuration.
+    $script:kdInventory=@{service=[bool]$current;config=[bool]$before;disk=[bool]$hasDisk;
+        temporary=[bool]$hasRemainder;managed=[bool](Test-KdManaged $installed);
+        running=[bool]($current -and $current.Status -eq 'Running');user_disk=[bool]$ui.legacy_disk}
+    if($installed.Migration221 -and !$installed.Ready -and $current -and $current.Status -eq 'Running' -and
+       $hasDisk -and $before -and (Test-Path "$base\Logs\service.json") -and !(Test-Path "$base\Config\setup.request")){
+        $proof=Read-Json "$base\Logs\service.json"
+        if(Test-KdCompletedBoot $installed $base $before $proof){
+            $proofToken=([IO.File]::ReadAllText("$base\Config\client.token")).Trim()
+            Assert-KdCommander '127.0.0.1' $proofToken $before.ServerRole "$base\Logs"
+            Set-ItemProperty $reg OwnerSid $OwnerSid
+            Set-ItemProperty $reg ServiceAccepted221 $proof.Request
+            $installed=Get-ItemProperty -LiteralPath $reg
+        }
+    }
+    if(!$generation -and !$ui.legacy_disk -and !$installed.Ready -and (Get-KdOldFailure $base $before $installed $current)){
+        throw 'Zur abgebrochenen WSL-Übernahme fehlt die ursprüngliche Registrierung. Bitte im bisherigen Konto starten.'
+    }
+    $plan=Get-KdMigrationPlan $installed $ui.legacy_disk $before (Test-Path -LiteralPath $pendingMarker) $current $hasDisk $hasRemainder
+    if($plan -eq 'migrate' -and !$cfg.Commander){throw 'Commander für die WSL-Übernahme mit auswählen.'}
+    if($plan -eq 'migrate' -and $current -and $current.Status -eq 'Running' -and
+       !(Test-Path "$base\Config\setup.request")){throw 'Ein Dienst läuft bereits. Die bisherige WSL-Platte wird nicht übernommen.'}
+    if($plan -eq 'migrate' -and $current -and $current.StartType -eq 'Automatic'){throw 'Ein automatisch startender Dienst ist vorhanden. Bitte die Zuordnung prüfen.'}
+    $cfg | Add-Member -NotePropertyName DiskPlan221 -NotePropertyValue $plan -Force
+    $transfer=$null
+    if($plan -eq 'migrate'){
+        $evidenceOld=Get-KdOldFailure $base $before $installed $current
+        $transfer=New-KdTransfer $base $reg $OwnerSid $sid $Id $ui.legacy_disk $installed.Migration221 $evidenceOld
+        $transfer.DesktopId=$ui.legacy_identity
+    }
     $marker="$base\Config\setup-completed.json"
     $key=Get-KdServiceKey $cfg $server $ui
     $evidence=if($installed.Ready){$marker}else{$pendingMarker}
-    $reuse=$ui.resume_attempt -and $current -and $before -and !$cfg.ForceModelVerification -and
+    $reuse=($plan -eq 'managed') -and $ui.resume_attempt -and $current -and $before -and !$cfg.ForceModelVerification -and
         (Test-KdCompleted $evidence $key $OwnerSid (Get-FileHash -LiteralPath $save).Hash)
     if($reuse){
         try{
@@ -386,7 +435,11 @@ function Install-Service {
     $legacyMarker="$base\Config\network-owned.json"
     $checkingEffectiveRules=$false
     try{
-        if($current){Stop-Service $svc -ErrorAction Stop;Set-Service $svc -StartupType Manual}
+        if($current){
+            if(!$generation -or $current.Status -ne 'Stopped'){Stop-Service $svc -ErrorAction Stop}
+            Set-Service $svc -StartupType Manual
+        }
+        if($transfer){Start-KdTransfer $transfer}
         if(Test-Path $bin){Check-Path $bin;Move-Item $bin "$backup\Server"}
         Copy-Item -LiteralPath $server -Destination $bin -Recurse
         Protect $bin $sid
@@ -398,16 +451,7 @@ function Install-Service {
             $cfg.($field[0])="$base\Config\$file"
             if(Test-Path "$state\$file"){[IO.File]::WriteAllBytes("$base\Config\$file",[IO.File]::ReadAllBytes("$state\$file"))}
         }
-        if($ui.legacy_disk -and !(Test-Path "$base\WSL\ext4.vhdx")){
-            $old=Get-Item -LiteralPath $ui.legacy_disk
-            if($old.Name -ne 'ext4.vhdx' -or $old.PSIsContainer -or $old.FullName.StartsWith('\\')){throw 'Unzulässige WSL-Migrationsquelle.'}
-            Check-Path $old.FullName
-            if((Get-PSDrive $base.Substring(0,1)).Free -lt ($old.Length+6GB)){throw 'Für die gesicherte Migration fehlt Speicherplatz auf dem Ziellaufwerk.'}
-            $copy="$base\WSL\migration.vhdx"
-            Copy-Item -LiteralPath $old.FullName -Destination $copy -Force
-            if((Get-FileHash $copy).Hash -ne (Get-FileHash -LiteralPath $old.FullName).Hash){throw 'Prüfsumme der WSL-Migrationskopie stimmt nicht.'}
-            Move-Item $copy "$base\WSL\ext4.vhdx"
-        }
+        # Migration waits for a verified KDService probe before touching the destination.
         if($cfg.Commander -and (Test-Path "$state\Import-$Id")){
             Safe-Dir "$base\Temp\Import"
             foreach($entry in @(Get-RequiredFiles $server $cfg.Models $cfg)){
@@ -450,16 +494,31 @@ function Install-Service {
         Set-KdStage 'service'
         $attemptedStart=$true
         Start-Service $svc
+        if($transfer){Wait-KdDiskProbe $transfer}
         $deadline=(Get-Date).AddHours(24)
         do{
             Start-Sleep -Seconds 2
             if(Test-Path "$base\Logs\service.json"){
                 $result=Read-Json "$base\Logs\service.json"
-                if(!$result.Ready){throw $result.Message}
-                if($result.Request -eq $Id){break}
+                if($result.Request -eq $Id){
+                    if(!$result.Ready){throw $result.Message}
+                    if($transfer -and $result.Boot -ne $transfer.Record.Boot){throw 'Unerwarteter Dienststart bei der Übernahme.'}
+                    if((Get-Service $svc).Status -ne 'Running'){throw 'Der geprüfte Dienst lief nicht weiter.'}
+                    break
+                }
             }
             if((Get-Service $svc).Status -eq 'Stopped' -or (Get-Date) -gt $deadline){throw "Dienst nicht bereit. Bitte $base\Logs\service.log prüfen."}
         }while($true)
+        if($transfer){
+            $token=([IO.File]::ReadAllText("$base\Config\client.token")).Trim()
+            Assert-KdCommander '127.0.0.1' $token $cfg.ServerRole "$base\Logs"
+            $transfer.Detail.Ready=$true
+            if($transfer.Detail.Registration -eq 'absent'){$transfer.Detail.Registration='imported'}
+            Send-KdMigrationStatus $transfer ''
+            Save-KdMigration $transfer 'accepted'
+            Set-ItemProperty $reg OwnerSid $OwnerSid
+            Set-ItemProperty $reg ServiceAccepted221 $Id
+        }
         $script:completed+=@('service')
         Set-KdStage 'firewall'
         Set-KdModuleFirewall $firewall -Retire
@@ -470,6 +529,13 @@ function Install-Service {
         Complete-KdService
     }catch{
         $cause=$_
+        if($transfer){
+            if($cause.Exception.Message -match 'E_ACCESSDENIED'){$transfer.Detail.Code='E_ACCESSDENIED'}
+            elseif($cause.Exception.Message -match 'Exitcode'){$transfer.Detail.Code='IMPORT_FAILED'}
+            elseif($cause.Exception.GetBaseException() -is [IO.IOException]){$transfer.Detail.Code='DISK_IO'}
+            else{$transfer.Detail.Code='MIGRATION_FAILED'}
+            try{Send-KdMigrationStatus $transfer ''}catch{}
+        }
         # Close a direct LAN listener before rolling back its firewall scope.
         if($attemptedStart -and $cfg.DirectCommanderAddress){
             try{Stop-Service $svc -ErrorAction Stop}
@@ -488,16 +554,17 @@ function Install-Service {
                 Restore-KdLegacyBinding $legacy
             }catch{$rollbackErrors+=@("Alte Freigabe auf TCP 8185 prüfen. "+$_.Exception.Message)}
         }
-        if($before -and (Test-Path "$backup\Server")){
+        if($before -and !$transfer -and (Test-Path "$backup\Server")){
             Move-Item $bin "$backup\Failed"
             Move-Item "$backup\Server" $bin
             Get-ChildItem $backup -File |Copy-Item -Destination "$base\Config" -Force
-            Set-Service $svc -StartupType Automatic
+            if($installed.Ready){Set-Service $svc -StartupType Automatic}
             if($started){Start-Service $svc}
         }
         if($rollbackErrors.Count){throw ($cause.Exception.Message+"`r`n"+($rollbackErrors -join "`r`n"))}
         throw $cause
     }finally{
+        Close-KdTransfer $transfer
         Remove-Item "$base\Config\module-secrets.json" -Force -ErrorAction SilentlyContinue
     }
     # LAN is a separately retryable step outside the service rollback.
@@ -513,6 +580,7 @@ try {
     . (Join-Path $server 'windows\ModuleFirewall.ps1')
     . (Join-Path $server 'windows\CommanderNetwork.ps1')
     . (Join-Path $server 'windows\SetupProgress.ps1')
+    . (Join-Path $server 'windows\Migration.ps1')
     try{$held=$lock.WaitOne(0)}catch [Threading.AbandonedMutexException]{$held=$true}
     if(!$held){throw 'Ein anderer Installer arbeitet bereits.'}
     Safe-Dir $public
@@ -520,10 +588,18 @@ try {
     $acl=New-Object Security.AccessControl.DirectorySecurity
     $acl.SetSecurityDescriptorSddlForm('O:BAG:BAD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;FRFX;;;BU)')
     Set-Acl -LiteralPath $public -AclObject $acl
-    $reply=Join-Path $public $Id
-    if(Test-Path $reply){throw 'Ungültige Vorgangskennung.'}
+    $destination=Join-Path $public $Id
+    if(Test-Path $destination){throw 'Ungültige Vorgangskennung.'}
+    $reply=$destination
     Safe-Dir $reply
     Protect $reply -ReadUser
+    if($PrepareFresh){
+        . (Join-Path $server 'windows\ServerReset.ps1')
+        Set-KdStage 'cleanup'
+        $outcome=Invoke-KdReset
+        Write-Json "$reply\result.json" $outcome
+        exit 0
+    }
     $ui=Read-Json $Request
     if($ui.services.Count -and $ui.mode -eq 'server'){
         $precheck=@{t2med=@{target=$ui.t2med_url;cdn_port=$ui.cdn_port;ca_file=''};changes=@();reviewed_revision=[string]$ui.review_revision}
@@ -539,6 +615,13 @@ try {
     Set-KdStage 'desktop'
     Write-Json "$reply\result.json" @{ok=$true;completed=$script:completed;firewall_checks=@($script:KdFirewallChecks.Values);firewall_warning=$script:firewallWarning}
 }catch{
-    if($reply){Write-Json "$reply\result.json" @{ok=$false;stage=$script:stage;firewall_checks=@($script:KdFirewallChecks.Values);completed=$script:completed;error=$_.Exception.Message;line=$_.InvocationInfo.ScriptLineNumber}}
+    if($reply){
+        $failure=$_
+        $diagnostic=@{version=(Get-InstallerVersion);time=[DateTimeOffset]::Now.ToString('o')
+            file=[IO.Path]::GetFileName($failure.InvocationInfo.ScriptName);line=$failure.InvocationInfo.ScriptLineNumber
+            kind=$failure.Exception.GetType().Name;hresult=('0x{0:X8}' -f $failure.Exception.HResult)
+            inventory=$script:kdInventory}
+        Write-Json "$reply\result.json" @{ok=$false;stage=$script:stage;firewall_checks=@($script:KdFirewallChecks.Values);completed=$script:completed;error=$failure.Exception.Message;line=$failure.InvocationInfo.ScriptLineNumber;diagnostic=$diagnostic}
+    }
     exit 1
 }finally{if($held){$lock.ReleaseMutex()};$lock.Dispose()}

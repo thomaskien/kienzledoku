@@ -4,9 +4,9 @@
 
 Wählen Sie unter [Download und Installation](../README.md#download-und-installation) das Paket für Ihr Betriebssystem. Prüfen Sie vor dem Öffnen Herkunft, Version und SHA-256-Prüfsumme. Sichern Sie vor einem Update die bisherige Konfiguration. Systemkomponenten, Laufzeiten und Modelle können beim Einrichten Internetzugang erfordern.
 
-**Windows 2.1.6, Linux 2.1.5 und macOS 2.1.5** enthalten die Modulverwaltung und Connect 2.2.0.
+**KienzleDoku 2.2.3 für Windows, Linux und macOS** enthält die Modulverwaltung und Connect 2.2.0. Aktualisieren Sie den Commander und alle Record-Arbeitsplätze zusammen. Aktivieren Sie die Sozialanamnese erst, wenn alle beteiligten Komponenten das Feld unterstützen.
 
-[Installationspakete für alle Plattformen](https://github.com/thomaskien/kienzledoku/releases/tag/v2.1.6) · [SHA-256-Prüfsummen](https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/SHA256SUMS)
+[Installationspakete für alle Plattformen](https://github.com/thomaskien/kienzledoku/releases/tag/v2.2.3) · [SHA-256-Prüfsummen](https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/SHA256SUMS)
 
 ## Was braucht dieser Rechner?
 
@@ -26,12 +26,12 @@ Installieren Sie zuerst die noch fehlenden Dienste. Notieren Sie die vom Arbeits
 
 ## Windows
 
-[Setup für Windows 2.1.6](https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/kienzledoku-2.1.6-windows-x64-setup.exe) · [Windows-Anleitung](../windows/README.md)
+[Setup für Windows 2.2.3](https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/kienzledoku-2.2.3-windows-x64-setup.exe) · [Windows-Anleitung](../windows/README.md)
 
 [Unter Windows installieren](https://www.youtube.com/watch?v=RlPRxwvj6ks)
 · [GPU-Unlock unter Windows](https://www.youtube.com/watch?v=k0Zndclce9A)
 
-### Windows 2.1.6
+### Windows 2.2.3
 
 **Arbeitsplatz.** Windows 10 oder 11 x64. Für Record benötigen Sie ein Mikrofon. Das Setup enthält Python und die Audio-Laufzeit. Fehlende WebView2- oder Visual-C++-Laufzeiten richtet es bei Bedarf ein. Ein reiner Arbeitsplatz benötigt weder WSL2 noch eine lokale KI-Grafikkarte.
 
@@ -43,6 +43,10 @@ Installieren Sie zuerst die noch fehlenden Dienste. Notieren Sie die vom Arbeits
 4. Wählen Sie bei einem eigenen Commander Modelle und Dokumentationsfelder. Prüfen Sie die Zusammenfassung, wählen Sie **Installieren** und bestätigen Sie die administrativen Schritte. Nach einem erforderlichen Neustart öffnen Sie dieselbe Setup-Datei und wählen **Letzte Auswahl wiederaufnehmen**.
 5. Öffnen Sie am Arbeitsplatz **KienzleDoku Connect** über das Startmenü. Die Modulverwaltung finden Sie dort ebenfalls. Fahren Sie mit der [Funktionsprüfung](#funktion-prüfen) fort.
 
+**Neue Modelldownloads.** Standardmäßig behält der Installer die neuen Dateien auch unter `C:\kienzledoku\Modelle` oder auf dem gewählten Laufwerk. Das beschleunigt eine spätere Neuinstallation und benötigt zusätzlichen Speicherplatz. Bei einem Update bleibt die bisherige Auswahl erhalten. Mit „Nur in WSL behalten“ entfernt der Installer die neuen Windows-Kopien nach erfolgreicher Prüfung in WSL.
+
+**Abbruch bei der Abschlussprüfung.** Wenn das bisherige Setup bei „Prüfe langen Kontext und Rückkehr zur ASR“ abgebrochen ist, starten Sie 2.2.3 mit der bisherigen Auswahl. Die normale Audioprüfung kann aktiviert bleiben. Eine Serverbereinigung ist dafür unnötig. Über **Diagnose speichern …** wählen Sie das Ziel für das ZIP. Prüfen Sie in `Protokolle.json`, welche Protokolle enthalten sind.
+
 **Serverbereitschaft prüfen.** Der Dienst `KienzleDoku` startet beim Hochfahren unter dem lokalen Konto `KDService`. **Wird ausgeführt** zeigt den laufenden Dienstprozess. Erst `Ready=true` in `Logs\service.json` bestätigt die Bereitschaft der ausgewählten Dienste. Prüfen Sie bei Fehlern `Logs\installation.log` und `Logs\service.log` im Installationsordner, standardmäßig `C:\kienzledoku`.
 
 **Update aus einer früheren Version.** Lassen Sie die vorhandene WSL-Installation und die Firewallregeln bestehen. Bei LAN-Freigabe hört der Commander auf Windows 11 ab Build 22621 direkt in WSL auf localhost und der ausgewählten IPv4-Adresse. Prüfen Sie die Verbindung auf TCP 8185 auch von einem zweiten Arbeitsplatz.
@@ -51,12 +55,12 @@ Das Setup und die Windows-Helfer sind ohne Authenticode-Signatur. Bei einer Sper
 
 ## macOS
 
-Die folgenden Schritte gelten für die beiden **DMGs der Version 2.1.5**.
+Die folgenden Schritte gelten für die beiden **DMGs der Version 2.2.3**.
 
 | Was soll dieser Mac tun? | Paket und Voraussetzungen |
 | --- | --- |
-| Gespräche aufnehmen und einen vorhandenen Commander verwenden | [Universal-Client](https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/KienzleDoku-2.1.5-macOS-Universal-nur-Client.dmg) für Intel und Apple Silicon. Sie benötigen ein Mikrofon und die Adresse Ihres Commanders. |
-| Die KI-Modelle lokal ausführen | [Client und Commander](https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/KienzleDoku-2.1.5-macOS-Apple-Silicon-mit-Serverkomponente.dmg) für Apple Silicon, macOS 14 oder neuer und mindestens 16 GB gemeinsamen Arbeitsspeicher. Größere Modelle benötigen mehr Speicher. Die Client-App ist ebenfalls enthalten. |
+| Gespräche aufnehmen und einen vorhandenen Commander verwenden | [Universal-Client](https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/KienzleDoku-2.2.3-macOS-Universal-nur-Client.dmg) für Intel und Apple Silicon. Sie benötigen ein Mikrofon und die Adresse Ihres Commanders. |
+| Die KI-Modelle lokal ausführen | [Client und Commander](https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/KienzleDoku-2.2.3-macOS-Apple-Silicon-mit-Serverkomponente.dmg) für Apple Silicon, macOS 14 oder neuer und mindestens 16 GB gemeinsamen Arbeitsspeicher. Größere Modelle benötigen mehr Speicher. Die Client-App ist ebenfalls enthalten. |
 
 ### Python 3.12 installieren
 
@@ -75,7 +79,7 @@ Die Apps sind lokal signiert. Eine Apple-Notarisierung liegt für diese Ausgabe 
 
 ### Arbeitsplatz einrichten
 
-[Mac-Anleitung](macos-2.1.5.txt)
+[Mac-Anleitung](macos-2.2.3.txt)
 
 Dieses DMG erkennen Sie an **KienzleDoku Installer.app**. Record, Diktat, SMS und die lokale Befundwand benötigen [CPython 3.12](#python-312-installieren). Für reine Serververbindungen zu OCR, Befundwand, SumUp oder Datenpflege genügt Connect mit einem Browser.
 
@@ -103,7 +107,7 @@ Der Assistent berücksichtigt, welche Modelle in der speicherintensivsten Phase 
 
 ## Linux
 
-Die Anleitung für **Linux 2.1.5** gilt für **Ubuntu 24.04 oder 26.04 LTS auf x86_64**. Für einen Arbeitsplatz oder eine kombinierte Installation öffnen Sie das Terminal als angemeldeter Desktopbenutzer. Der Installer fordert bei Systemschritten `sudo` an. Bei einem reinen Server ist der Start als root möglich.
+Die Anleitung für **Linux 2.2.3** gilt für **Ubuntu 24.04 oder 26.04 LTS auf x86_64**. Für einen Arbeitsplatz oder eine kombinierte Installation öffnen Sie das Terminal als angemeldeter Desktopbenutzer. Der Installer fordert bei Systemschritten `sudo` an. Bei einem reinen Server ist der Start als root möglich.
 
 Für den lokalen Commander planen Sie mindestens 20 GiB RAM, eine unterstützte NVIDIA-GPU ab Turing mit mindestens 4 GiB Grafikspeicher, einen geeigneten Treiber und Speicherplatz für die gewählten Modelle ein. Für einen Arbeitsplatz mit entfernten Diensten entfällt die lokale KI-Einrichtung.
 
@@ -129,12 +133,12 @@ Dieser Aufruf wählt Record für einen vorhandenen Commander. Mit `--components 
 
 ### Bereits heruntergeladenes Paket
 
-Laden Sie [Linux 2.1.5](https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/kienzledoku-2.1.5-linux-x86_64.tar.gz) und die [zugehörige Prüfsummendatei](https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/kienzledoku-2.1.5-linux-x86_64.tar.gz.sha256) in denselben Ordner. Öffnen Sie dort ein Terminal. Die folgenden Befehle halten bei einer abweichenden Prüfsumme oder einem fehlgeschlagenen Selbsttest an.
+Laden Sie [Linux 2.2.3](https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/kienzledoku-2.2.3-linux-x86_64.tar.gz) und die [zugehörige Prüfsummendatei](https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/kienzledoku-2.2.3-linux-x86_64.tar.gz.sha256) in denselben Ordner. Öffnen Sie dort ein Terminal. Die folgenden Befehle halten bei einer abweichenden Prüfsumme oder einem fehlgeschlagenen Selbsttest an.
 
 ```bash
-sha256sum -c kienzledoku-2.1.5-linux-x86_64.tar.gz.sha256 &&
-tar -xzf kienzledoku-2.1.5-linux-x86_64.tar.gz &&
-cd kienzledoku-2.1.5-linux-x86_64 &&
+sha256sum -c kienzledoku-2.2.3-linux-x86_64.tar.gz.sha256 &&
+tar -xzf kienzledoku-2.2.3-linux-x86_64.tar.gz &&
+cd kienzledoku-2.2.3-linux-x86_64 &&
 ./install_linux.sh --self-test &&
 ./install_linux.sh
 ```
@@ -147,7 +151,7 @@ cd kienzledoku-2.1.5-linux-x86_64 &&
 
 **Befundwand 1.6.4** nutzt eine eigene Apache-Instanz auf HTTPS-Port `8445`. Andere Webserver können 80 und 443 weiter verwenden. Der interne Dienst auf `127.0.0.1:18765` ist kein Verbindungsziel für Arbeitsplätze. Bei einer vorhandenen Befundwand wählen Sie **Auswahl aktualisieren**. Lassen Sie eine noch aktive alte Befundwand-Konfiguration im System-Apache vor dem Wechsel prüfen. Nach einer vollständig zurückgenommenen Erstinstallation wählen Sie **Module installieren oder ergänzen**.
 
-[Linux-Anleitung für 2.1.5](linux-2.1.5.md). Die automatisierten Prüfungen ersetzen keinen vollständigen Installationstest unter Ubuntu mit systemd. Prüfen Sie die Einrichtung vor dem Praxiseinsatz mit Testdaten.
+[Linux-Anleitung für 2.2.3](linux-2.2.3.md). Die automatisierten Prüfungen ersetzen keinen vollständigen Installationstest unter Ubuntu mit systemd. Prüfen Sie die Einrichtung vor dem Praxiseinsatz mit Testdaten.
 
 ### Weitere Komponentenauswahl
 
@@ -179,7 +183,7 @@ Für Dokumentation und Sprechertrennung können Sie jeweils einen weiteren Comma
 
 ## Datenpflege einrichten oder aktualisieren
 
-**Bei Nutzung der Datenpflege zuerst den Server auf 1.1.0 aktualisieren**, danach die Arbeitsplätze auf Connect 2.2.0. Bei einer Neueinrichtung ist die IP-Beschränkung der iPad-Verwaltung ausgeschaltet. Ohne Beschränkung kann jeder Rechner mit Zugriff auf den Dienst ohne Verwaltungs-PIN iPads für die gesamte Praxis hinzufügen oder löschen. Bestehende Beschränkungen bleiben beim Update voreingestellt.
+**Bei Nutzung der Datenpflege zuerst den Server auf 1.1.1 aktualisieren**, danach die Arbeitsplätze auf Connect 2.2.0. Bei einer Neueinrichtung ist die IP-Beschränkung der iPad-Verwaltung ausgeschaltet. Ohne Beschränkung kann jeder Rechner mit Zugriff auf den Dienst ohne Verwaltungs-PIN iPads für die gesamte Praxis hinzufügen oder löschen. Bestehende Beschränkungen bleiben beim Update voreingestellt.
 
 In Connect die HTTPS-Adresse des Datenpflege-Servers eintragen. Der Standardport ist 8444. Die Vertrauenskette oder den geprüften Zertifikatsfingerabdruck verwenden. Unter Geräte das iPad hinzufügen, mit dem einmaligen Code koppeln und das Standardgerät am Arbeitsplatz auswählen. Die Verwaltungsfreigabe am Server bei Bedarf auf die IP-Adressen oder Netze der vorgesehenen Arbeitsplätze beschränken.
 
@@ -216,9 +220,11 @@ Schließen Sie offene Aufnahmen und laufende Modulvorgänge ab. Sichern Sie vor 
 
 Zum Aktualisieren öffnen Sie das Setup und prüfen die übernommenen Einstellungen.
 
-**Windows 2.1.6.** Beim Wechsel von 1.x das bisherige Konto und den bisherigen Installationspfad verwenden. Planen Sie Platz für die Kopie der WSL-Festplatte ein. Starten Sie den alten und neuen Server niemals gleichzeitig.
+**Windows 2.2.3.** Beim Wechsel von 1.x das bisherige Konto und den bisherigen Installationspfad verwenden. Planen Sie Platz für die Kopie der WSL-Festplatte ein. Starten Sie den alten und neuen Server niemals gleichzeitig.
 
-Beim Entfernen der Serverkomponente über Setup oder Startmenü wird der Dienst in 2.1.6 angehalten und deaktiviert. Daten, Modelle und WSL-Registrierung bleiben erhalten. Der Arbeitsplatz-Deinstaller entfernt Record. Gemeinsam genutzte Programme und weitere Module bleiben bestehen.
+Für eine bewusst leere Neueinrichtung gibt es die getrennte Funktion [Server bereinigen und neu installieren](../windows/README.md#server-bereinigen-und-leer-neu-installieren). Sie benötigt eine vorherige Sicherung und Platz für eine weitere WSL-Installation.
+
+Beim Entfernen der Serverkomponente über Setup oder Startmenü wird der Dienst in 2.2.3 angehalten und deaktiviert. Daten, Modelle und WSL-Registrierung bleiben erhalten. Der Arbeitsplatz-Deinstaller entfernt Record. Gemeinsam genutzte Programme und weitere Module bleiben bestehen.
 
 ### Mac-Module verwalten
 

@@ -25,8 +25,10 @@ Jeder logische Kernblock wird nach höchstens 20 Sekunden plus einem 30-ms-Frame
 begrenzt, auch bei Stille oder leiser Sprache. Hinzu kommen bis zu 700 ms
 Nachkontext und 200 ms Gate-Vorschau vor dem Senden; Warteschlange, Laden und
 ASR-Laufzeit sind nicht Teil dieser Blockgrenze. Anschließend überspringt VAD
-Nichtsprachabschnitte. Bei Deutsch gehört ein Vorlauf von 8 Sekunden zum Block,
-bei Mehrsprachig von 700 ms. Es entstehen dadurch keine zusätzlichen Whisper-Aufrufe
+Nichtsprachabschnitte. Für Deutsch gibt der Commander mit Whisper den Vorlauf vor.
+Zur Wahl stehen 0,7, 2, 4, 6 und 8 Sekunden. Voreingestellt sind 4 Sekunden.
+Bei mehrsprachigen Aufnahmen oder einem älteren Commander ohne diese Option
+verwendet Record 700 ms. Es entstehen dadurch keine zusätzlichen Whisper-Aufrufe
 für reine Stille. Alte RMS-Kommandozeilenoptionen werden nur noch angenommen,
 beeinflussen die Blockbildung aber nicht mehr.
 

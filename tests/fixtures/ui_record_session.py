@@ -11,7 +11,7 @@ sys.path.insert(0, os.environ.get('KIENZLEDOKU_TEST_SOURCE_ROOT', str(Path(__fil
 import kienzledoku as record
 if os.environ.get('KIENZLEDOKU_TEST_WINDOWS_LAYOUT') == '1':
     record.WINDOWS_STATUS_LAYOUT = True
-from kienzledoku_speech import SpeechRecognitionManager, STATUS_RECORDING, STATUS_PROCESSING, STATUS_READY
+from kienzledoku_speech import LiveCorrections, SpeechRecognitionManager, STATUS_RECORDING, STATUS_PROCESSING, STATUS_READY
 
 
 class FakeSpeech(SpeechRecognitionManager):
@@ -52,7 +52,25 @@ class FakeSpeech(SpeechRecognitionManager):
         self.message = 'Synthetische Aufnahme läuft.'
         self.live_transcript = 'Ärztliche Äußerung: Öl, Füße, Übelkeit – α.'
 
+        if os.environ.get('KIENZLEDOKU_TEST_COMMANDER_UI') == 'single':
+            self.corrections = LiveCorrections()
+            self._handle_event(dict(type='final_block', block_id=1, text=self.live_transcript))
+            def more_text():
+                for index, text in enumerate(('🩺 Ibuprofen 402', 'mal täglich. ASS 101-mal täglich. Ramipril 2,52 mal täglich.',
+                                              'Gabapentin 303 mal am Tag.'), 2):
+                    gate = Path(os.environ['KIENZLEDOKU_CONFIG_DIR']) / ('block-%s' % index)
+                    while not gate.exists():
+                        if self.status != STATUS_RECORDING:
+                            return
+                        time.sleep(.02)
+                    self._handle_event(dict(type='final_block', block_id=index, text=text))
+            if not self.section_number:
+                threading.Thread(target=more_text, daemon=True).start()
+            self.section_number += 1
+
     def stop(self):
+        if os.environ.get('KIENZLEDOKU_TEST_COMMANDER_UI') == 'single' and self.corrections.matches:
+            self.diarized_text = self.corrections.finalize(self.corrections.raw, self.corrections.raw, [])[0]
         if os.environ.get('KIENZLEDOKU_TEST_COMMANDER_UI') in ('1', 'models'):
             self.requested_quality = self.selected_quality
             modern = os.environ.get('KIENZLEDOKU_TEST_COMMANDER_UI') == 'models'

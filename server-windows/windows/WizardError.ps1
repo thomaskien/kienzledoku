@@ -28,7 +28,9 @@ function Show-WizardProblem($Failure, [string]$Step, [string]$Heading, $Owner, [
     $report = New-WizardDiagnostic $Failure $Step $script:InstallerVersion $Secrets
     try {
         [IO.Directory]::CreateDirectory($script:State) | Out-Null
-        Add-Content -LiteralPath (Join-Path $script:State 'installation.log') -Value ("[{0:yyyy-MM-dd HH:mm:ss}] {1}" -f (Get-Date),($report.Details + "`r`n" + $report.StackTrace)) -Encoding UTF8
+        . (Join-Path $PSScriptRoot 'SafeLog.ps1')
+        $safe=ConvertTo-KdLogText ($report.Details + "`r`n" + $report.StackTrace)
+        Add-Content -LiteralPath (Join-Path $script:State 'installation.log') -Value ("[{0:yyyy-MM-dd HH:mm:ss}] {1}" -f (Get-Date),$safe) -Encoding UTF8
     } catch { Write-Verbose 'Das Installationsprotokoll konnte nicht geschrieben werden.' }
     $inputError = $Failure.Exception.Data.Contains('WizardPage')
     $form = New-Object Windows.Forms.Form

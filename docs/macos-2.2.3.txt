@@ -1,0 +1,218 @@
+KienzleDoku 2.2.3 für macOS
+
+1   „KienzleDoku Installer.app“ direkt im geöffneten DMG doppelklicken.
+    Der Assistent kopiert die gewählten Apps selbst nach „Programme“.
+    Mit einem Administratorkonto arbeiten. Vor einem Update laufende
+    Sitzungen beenden und die vorhandene Konfiguration sichern.
+    Die Programme sind lokal signiert. macOS kann für jede Anwendung
+    eine eigene Freigabe verlangen. Herkunft und Prüfsumme prüfen.
+
+2   Eine Vorauswahl treffen oder die Module einzeln auswählen. An einem
+    Arbeitsplatz genügen IP-Adresse oder Hostname des T2med-Servers.
+    Der Assistent ergänzt FHIR-Port 16567 und den FHIR-Pfad. Den CDN-Port
+    16570 bei Bedarf unter „Erweitert“ ändern. Auf einem reinen KI-Server
+    den Commander-Assistenten öffnen. Er benötigt keine T2med-Einrichtung.
+    „Beibehalten“ ändert eine vorhandene Einrichtung nicht.
+    „Lokal installieren“ richtet die jeweilige App unter /Applications ein.
+    Bei „Server verwenden“ genügt die HTTPS-Adresse mit Port. Im LAN
+    den Namen verwenden, für den das Zertifikat gilt. Keine Zugangsdaten
+    in Adressen einfügen. Auswahl prüfen und Änderungen bestätigen.
+    Falls „KienzleDoku Module.app“ aus Version 2.0 noch vorhanden ist,
+    können Sie diese zusätzlich zur Entfernung markieren. Die Apps und
+    Einstellungen bleiben dabei erhalten.
+
+3   Bei T2med zuerst die Zertifikate von FHIR und CDN prüfen. Vor einer
+    Freigabe den vollständigen SHA-256-Fingerabdruck unabhängig mit der
+    Praxisadministration abgleichen. Auch bei gleichen Zertifikaten wird
+    die Freigabe für beide Ports getrennt gespeichert. Eine frühere
+    Freigabe wird bei einem Zertifikatswechsel nicht automatisch ersetzt.
+    Ohne neue Freigabe bleiben bestehende Bindungen und die reguläre
+    Prüfung aktiv. Ohne Netz kann die Einrichtung vorbereitet werden.
+    Bis zur erfolgreichen Prüfung kann die Verbindung gesperrt bleiben.
+    Die geplanten Änderungen bestätigen. Nach fünf Minuten die Freigabe
+    erneut prüfen. Offene Verbindungen anschließend in Connect testen.
+    Bei Browsermodulen auch das Vertrauen des Browsers kontrollieren.
+    Die gemeinsame Adresse kienzledoku:// gehört nur zu Connect.
+    Ggf. den macOS-Dialog zur Zuordnung bestätigen. Bei mehreren Konten
+    die Zuordnung und die Record-Einstellungen pro Konto prüfen.
+
+4   Mit „Installer beenden“ schließen Sie den Assistenten. „Weitere
+    Änderungen“ lädt die aktuelle Konfiguration und öffnet die Auswahl.
+    In den Apps die weiteren Einstellungen vornehmen. Für Testläufe
+    einen fiktiven Patienten und simulierte Gegenstellen verwenden.
+
+Aktualisieren, reparieren und fortsetzen
+
+„Alle installierten Komponenten aktualisieren“ prüft den Paketinhalt
+auch bei gleicher Versionsnummer. „Nur App aktualisieren“ erneuert
+die Programmdateien. Ein deaktiviertes Modul bleibt dabei deaktiviert.
+Unter „System prüfen und reparieren“ das Ergebnis lesen und die Reparatur
+vorbereiten. Prüfen Sie vor der Bestätigung den Plan. Auf dem Server-Mac
+anschließend den Commander im KI-Assistenten gesondert bestätigen.
+Die Prüfung der Verbindung zeigt die Erreichbarkeit über TLS. Die
+Fachfunktionen, das Mikrofon und die Kopplungen am Arbeitsplatz testen.
+
+Mit „Profil exportieren“ die gewünschte Auswahl für weitere Macs als
+JSON-Datei sichern. Übernommen werden die ausgewählten Installationen,
+Serveradressen und Ports. „Beibehalten“ und reine App-Updates werden
+nicht als Neuinstallation exportiert. Behandeln Sie die Adressen als
+interne Praxisinformationen. Das Profil enthält keine Token, privaten
+Schlüssel, Zertifikatsfreigaben, Gerätezuordnungen oder Löschaufträge.
+Bei einem Import nochmals Geräte, Adressen und Zertifikate prüfen.
+Die lokale Wiederaufnahme merkt sich die Auswahl ab der Planprüfung.
+Entfernungen oder Deaktivierungen werden nicht wiederaufgenommen.
+Für abgebrochene Modellinstallationen im Commander die Modellauswahl
+fortsetzen. Zugangsdaten und individuelle Eingaben bei Bedarf ergänzen.
+
+Arbeitsplatz
+
+Record, Diktat, SMS und die lokale Befundwand benötigen externes CPython
+3.12. Den Universal-Installer von python.org verwenden oder eine vorhandene
+kompatible Homebrew-Installation nutzen. Python ist nicht im DMG enthalten.
+Reine Serververbindungen zu OCR, Befundwand, SumUp und Datenpflege benötigen
+am Arbeitsplatz nur Connect und ggf. einen Browser.
+
+Bei „Lokal einrichten“ oder „Lokal installieren“ prüft der Installer zuerst KienzleDoku record.app
+und die Einrichtung in Connect. Anschließend entfernt er die bisherige
+KienzleDoku.app aus dem gemeinsamen und dem persönlichen Programme-Ordner.
+Das gilt auch, wenn beide Apps bereits vorhanden sind. Prüfen Sie im Plan
+die erkannten Pfade und gegebenenfalls die geänderte Verbindung.
+Die Einstellungen und der Commander-Zugang bleiben im Benutzerkonto.
+Ersetzte Apps liegen als Sicherung im Papierkorb. Für die Rückkehr die
+ursprüngliche App in ihren bisherigen Programme-Ordner kopieren, die
+Endung .saved entfernen und die vorherige Zuordnung wiederherstellen.
+Öffnen Sie zum Aktualisieren oder Entfernen erneut den Installer im DMG.
+„Deaktivieren“ behält die Arbeitsplatz-Einstellungen. „Entfernen“ löscht
+die Zuordnung dieses Arbeitsplatzes einschließlich der Serveradresse und
+gegebenenfalls der Tablet-Zuordnung. Die Dienste laufen weiter. Entfernen
+Sie Connect erst, wenn keine aktive Funktion davon abhängt.
+„Entfernen“ nimmt die ausgewählte lokale App aus Programme. Eigene Daten,
+Modelle und externe Programme bleiben erhalten.
+
+Record öffnen, Commander-Verbindung und Mikrofon prüfen. Über
+„Testpatient öffnen“ ist ein Probediktat ohne echte Patientenakte möglich.
+Diktat nutzt die Record-Laufzeit. Mikrofon und Bedienungshilfen für Diktat
+prüfen und ein geeignetes Tastenkürzel wählen.
+
+SMS über die App einrichten. Für den lokalen Versand wird zusätzlich PHP
+ab 8.1 mit curl, OpenSSL, mbstring, SimpleXML und PDO-SQLite benötigt.
+Bei zentralem Versand den bestehenden Versandweg in SMS konfigurieren.
+Nach einer älteren Installation bei SMS „Nur App aktualisieren“ wählen,
+auch wenn bereits 2.1.2 angezeigt wird. So erhalten alle Arbeitsplatzkonten
+Leserechte für die beiden PHP-Programmdateien. Private Einstellungen und
+Aufträge bleiben getrennt.
+Keine zweite Warteschlange für dieselbe FRITZ!Box einrichten.
+
+Die lokale Befundwand 1.6.4 benötigt Poppler, z. B. brew install poppler.
+Für ein Update der lokalen App „Nur App aktualisieren“ wählen. Nutzt
+dieser Mac einen Praxisserver, bleibt die HTTPS-Adresse mit Port 8445
+erhalten. Den Server selbst unter Linux oder Windows aktualisieren.
+Lokale OCR 4.1.2 setzt Apple Silicon mit Homebrew unter /opt/homebrew voraus.
+Benötigte Programme für die lokale OCR
+brew install python@3.13 poppler ocrmypdf tesseract-lang qpdf unpaper
+Bei neuer lokaler OCR ist der Schreibbetrieb mit Einzelbestätigung
+vorausgewählt. Für einen reinen Test den Haken vorher entfernen.
+Ein Update behält die bisherige Einstellung. Bei Serverbetrieb gilt die
+Konfiguration des zentralen OCR-Dienstes.
+
+Serververbindungen
+
+Die Linux-Fachdienste werden auf dem Praxisserver eingerichtet. Beispiele
+für die Anschlüsse sind OCR 8443, Datenpflege 8444, Befundwand 8445 und
+SumUp 8446. Simulation oder Livebetrieb von SumUp am Praxisserver
+festlegen. Für die spätere Einrichtung „Beibehalten“ wählen.
+
+Datenpflege 1.1.1 und iPads
+
+Zuerst den Datenpflege-Server auf Linux auf 1.1.1 aktualisieren, dann
+in Connect 2.2.0 am Arbeitsplatz die Verbindung prüfen. Auf dem Mac
+bleibt das Protokoll datenpflege/1.1 erhalten. Die Änderungen an
+Telefonnummern und E-Mail-Adressen liefert der Linux-Dienst.
+
+Der Linux-Installer 2.2.0 bietet eine optionale IP-Beschränkung für die
+iPad-Verwaltung. Bei einer Neueinrichtung ist sie ausgeschaltet. Ohne
+Beschränkung kann jeder Rechner mit Zugriff auf den Datenpflege-Dienst
+ohne Verwaltungs-PIN iPads für die gesamte Praxis hinzufügen oder löschen.
+Der einmalige Code zum Koppeln am iPad bleibt erforderlich.
+
+Beim Update wird die bisherige Auswahl vorgeschlagen. Zum Ändern auf dem
+Linux-Server „Einstellungen ändern“ und dann Datenpflege wählen. Bei „Ja“
+die zugelassenen IP-Adressen oder Netze eintragen. Für einzelne Rechner
+empfehlen sich feste oder im Router reservierte IP-Adressen. Mit „Nein“
+und Bestätigen des Plans lässt sich eine bisherige Beschränkung aufheben.
+Die Regel betrifft nur /devices.php und /pairing.php. Die Kopplungsseite
+am iPad, HTTPS und die T2med-Prüfung beim Patientenstart bleiben unverändert.
+Der Mac-Installer ändert diese Servereinstellung nicht.
+
+Am Mac bei Datenpflege „Server verwenden“ wählen und die HTTPS-Adresse
+eintragen. Bei einem Hostnamen ohne Port ergänzt der Installer 8444.
+Bei einem eigenen Port die vollständige Adresse verwenden. Bei Bedarf
+eine CA-Datei angeben oder in Connect das Serverzertifikat prüfen, den
+SHA-256-Fingerabdruck unabhängig abgleichen und ausdrücklich freigeben.
+Vorhandene Schlüsseldateien bleiben unverändert und werden nicht benötigt.
+
+In Connect „Datenpflege“ öffnen. Unter „iPads der Praxis“ lassen sich
+iPads hinzufügen, koppeln und nach Bestätigung für die Praxis löschen.
+Das Standardgerät wählen Sie für diesen Mac. Bestehende lokale Zuordnungen
+bleiben beim Aktualisieren erhalten. Bei einem inkompatiblen Altformat
+die gesicherte Einrichtung prüfen und das betroffene iPad neu einrichten.
+„Entfernen“ im Mac-Installer löscht nur die lokale Zuordnung, kein iPad
+auf dem Server.
+
+Commander und KienzleBench
+
+Standardport ist 8185. Bei einem anderen Port die Commander-Adresse in
+Record anpassen. Im Praxisnetz den Zugriff mit einem Token schützen.
+Im Paket mit Serverkomponente über „Einrichten oder entfernen …“ den
+Assistenten öffnen. Lokaler Commander erfordert Apple Silicon und macOS 14
+oder neuer. Für einen reinen KI-Server genügt dieser Assistent. Am selben
+Arbeitsplatz danach Record und Connect mit derselben T2med-Adresse
+einrichten. Port des Commanders ist 8185. Bei LAN-Betrieb die erreichbare
+Adresse für weitere Arbeitsplätze wählen. Die Modelle werden beim Einrichten
+heruntergeladen. Technische Diagnoseprotokolle des Commander-Assistenten
+werden bei erlaubtem Zugriff auf dem Schreibtisch gespeichert.
+
+Das residente Modell, die Zuordnung zu den Qualitätsstufen, die
+Sprechertrennung und die Speicherstrategie sind im Assistenten wählbar.
+Bestehende Modelldateien nur nach eigener Auswahl und Bestätigung entfernen.
+KienzleBench 1.4 wird sowohl mit Record als auch mit dem Commander
+eingerichtet. Start über den Installer oder die Record-Einstellungen. Die Serverinstallation und ihre Entfernung erfolgen unabhängig
+von den Arbeitsplatzmodulen im Commander-Assistenten.
+
+
+Neu in Record und Commander 2.2.0
+
+Bitte Record und Commander gemeinsam aktualisieren. Bei getrennten
+Servern stellen Sie den „Whisper-Vorlauf für Deutsch“ auf dem Mac mit
+Whisper im Bereich „Sprache“ ein. Alle verbundenen Arbeitsplätze
+verwenden diese Auswahl. Zur Wahl stehen 0,7, 2, 4, 6 und 8 Sekunden.
+Voreingestellt sind 4 Sekunden. Mehr Kontext kann die Erkennung
+verbessern und kostet Rechenzeit. Bei mehrsprachigen Aufnahmen oder
+einem älteren Commander ohne diese Option gelten 0,7 Sekunden.
+
+In Record können Sie Dosierungsvorschläge anklicken, über den Stift
+bearbeiten, die ursprüngliche Formulierung beibehalten oder eine
+Änderung rückgängig machen. Ohne Bestätigung bleibt das Transkript
+unverändert. Prüfen Sie die Dokumentation vor der Übernahme in T2med.
+Eigene Vorlagen bleiben beim Update erhalten. Prüfen Sie diese bei Bedarf
+auf bisherige Anweisungen zur automatischen Dosierungskorrektur.
+
+Unter „Dokumentation“ lässt sich nach „Anamnese“ die „Sozialanamnese“
+einschalten. Sie ist anfangs ausgeschaltet. Record überträgt ausgefüllte
+Sozialanamnesen im strukturierten Modus als Freitext mit dem Kürzel SOZ.
+Für Sonografie bleibt SON erhalten. Beim Einzelblock gilt weiter das
+gewählte gemeinsame Kürzel.
+
+Mehrsprachigkeit und Universalzugang
+
+Der Globus in Record aktiviert den mehrsprachigen Modus für das aktuelle
+Fenster. Für Deutsch und mehrsprachige Gespräche können Sie getrennte
+Pausen einstellen. Im Commander sind beide Prompts einzeln bearbeitbar.
+Die Anleitung für die Schnittstelle /universal/v1 liegt bei der
+Serverkomponente als universal.md vor. Record hat bei der nächsten
+freien Verarbeitungskapazität Vorrang.
+
+Beim Speichern und beim Freigeben oder Widerrufen eines Zertifikats in
+Connect bestätigen Sie die macOS-Administratorabfrage. Wenn in der
+Zwischenzeit jemand die Einstellungen geändert hat, laden Sie den Stand
+neu und prüfen Sie Ihre Auswahl.

@@ -1,9 +1,30 @@
 # Änderungsprotokoll
 
-## Unveröffentlicht
+## [KienzleDoku 2.2.3 für Windows, Linux und macOS](https://github.com/thomaskien/kienzledoku/releases/tag/v2.2.3) — 31.12.2026
 
-- **Dosierungen ohne Einheit.** Aus „vierhundert zweimal täglich“ macht Whisper oft „402 mal täglich“. Die Spracherkennung trennt Dosis und Häufigkeit in deutschen Abschnitten jetzt wieder, im Text und in der Wortliste. Mögliche Häufigkeiten wie „10 mal am Tag“ bleiben unverändert. Die Regel gilt für alle, die Whisper über den Commander nutzen, und wirkt nach dem Update des Servers.
-- **Mehr Zusammenhang für Whisper.** Record schickt bei Deutsch vor jedem Audioblock 8 statt 0,7 Sekunden des vorherigen Tons mit. Undeutliches „ist sie“ oder „hat er“ ordnet Whisper damit öfter der richtigen Person zu. Jedes Wort erscheint weiterhin nur einmal im Transkript. Mehrsprachig bleibt bei 0,7 Sekunden. Die Änderung wirkt nach dem Update von Record, der Server bleibt unverändert.
+**Aktualisieren Sie Commander und Record zusammen.** Sichern Sie die Einstellungen und Serverdaten vor dem Update. Wenn Sie Datenpflege verwenden, aktualisieren Sie zuerst den Dienst auf 1.1.1. Prüfen Sie die Zugriffsregel der iPad-Verwaltung. Ohne Beschränkung können alle Rechner mit Zugriff auf den Dienst praxisweit iPads hinzufügen oder löschen.
+
+### Record und Commander
+
+- **Dosierungen prüfen.** Record zeigt lokale Vorschläge für möglicherweise falsch erkannte Dosierungen. Erst nach Bestätigung oder eigener Bearbeitung ändert sich der Text. Eine Änderung lässt sich rückgängig machen. Beide Standardvorlagen verzichten auf die bisherige automatische Korrekturanweisung. Eigene Vorlagen bleiben erhalten.
+- **Mehr Zusammenhang für Whisper.** Für deutsche Aufnahmen lässt sich der Vorlauf am Commander auf 0,7, 2, 4, 6 oder 8 Sekunden einstellen. Die Voreinstellung beträgt 4 Sekunden. Bei mehrsprachigen Aufnahmen und älteren Commandern ohne diese Option bleiben es 0,7 Sekunden.
+- **Sozialanamnese.** Das neue Feld folgt auf die Anamnese und ist anfangs ausgeschaltet. Die bisherige Feldauswahl bleibt erhalten. Bei strukturierter Übergabe verwendet Record für eine ausgefüllte Sozialanamnese `SOZ`. Sonografie behält `SON`. Bei einem Einzelblock gilt weiter dessen Kürzel.
+
+### Windows
+
+- **WSL-Übernahme.** Das Setup prüft vor der Migration den Zustand des Dienstes, die Zuordnung der virtuellen Festplatte und die Rechte des Dienstkontos. Es sichert die Kopie gegen gleichzeitige Änderungen ab und vergleicht die Prüfsumme. Die ursprüngliche Platte bleibt erhalten. Bei unklarer Zuordnung vermeidet das Setup das Überschreiben möglicher Nutzdaten.
+- **Neuinstallation.** Die gesondert zu bestätigende Serverbereinigung bereitet eine leere WSL-Installation vor. Bestehende WSL-Platten und das Windows-Modellarchiv bleiben bestehen.
+- **Modelle.** Neue Downloads bleiben standardmäßig zusätzlich unter `C:\kienzledoku\Modelle` oder auf dem gewählten Laufwerk. „Nur in WSL behalten“ entfernt die neuen Windows-Kopien nach bestätigter Übertragung. Beim Update bleibt die gespeicherte Auswahl erhalten.
+- **Abschlussprüfung.** Der zusätzliche Langtexttest entfällt. Die Prüfung der Audiokette bis zur Dokumentation und zurück zur Spracherkennung bleibt erhalten. Nach einem Abbruch genau beim Langtexttest genügt ein erneuter Start mit 2.2.3 ohne Serverbereinigung.
+- **Diagnose.** Fehler bleiben nach einem Neustart abrufbar. Das Diagnose-ZIP enthält die vollständigen lesbaren Installations- und Dienstprotokolle. Erkannte Zugangsdaten werden beim Schreiben und beim Export maskiert. `Protokolle.json` dokumentiert fehlende oder ausgelassene Dateien.
+
+### Module und Plattformen
+
+- **OCR 4.1.2** lässt die gesamte Prüfliste scrollen. „Übernehmen“ bleibt sichtbar.
+- **Datenpflege 1.1.1** vereinfacht das Bearbeiten von Telefonnummern und E-Mail-Adressen. Die Hauptnummer steht in T2med an erster Stelle. Gelöschte Kontakte lassen sich bis zum nächsten Schritt zurückholen.
+- **Linux und macOS** enthalten die gemeinsamen Änderungen seit der letzten öffentlichen Version 2.1.5. Gegenüber dem jeweiligen Testpaket 2.2.0 wurde die Version von Installer, Record und Commander auf 2.2.3 vereinheitlicht.
+
+[Installationsanleitung](docs/installation.md) · [macOS 2.2.3](https://github.com/thomaskien/kienzledoku/tree/e45a7c2acc82a327936c0e38d523086127bf8713) · [Linux 2.2.3](https://github.com/thomaskien/kienzledoku/tree/68c4503340c47ad92a924441311a62bc28a015ba) · [Windows 2.2.3](https://github.com/thomaskien/kienzledoku/tree/d8b54ee42bf8bb0928531cd0f770f74594cea815)
 
 ## [Windows 2.1.6 · Linux und macOS 2.1.5](https://github.com/thomaskien/kienzledoku/releases/tag/v2.1.6) — 20.12.2026
 

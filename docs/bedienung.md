@@ -22,6 +22,12 @@ In der Testsitzung ist die Übernahme nach T2med gesperrt. Sie können den Text 
 5. Prüfen Sie unter **T2med-Ausgabe konfigurieren** die Ausgabeform. Bei **Strukturierte Einträge** gehen die Inhalte in die eingerichteten Felder. Bei **Ein gemeinsamer Freitext-Eintrag** wählen Sie das gewünschte Kürzel für den Einzelblock.
 6. Bestätigen Sie nach der abschließenden ärztlichen Prüfung das Häkchen unter dem Entwurf. Erst dann wird **In T2med übernehmen** aktiv. Mit diesem Knopf veranlassen Sie die Übertragung.
 
+### Dosierungsvorschläge prüfen
+
+Record markiert mögliche Erkennungsfehler bei Dosierungen im deutschen Gespräch. Die Vorschläge werden lokal erstellt. Vergleichen Sie die Stelle mit dem Gesagten. Sie können den Vorschlag anklicken oder mit dem Stift eine eigene Formulierung eintragen. Wenn das Transkript stimmt, lassen Sie den Wortlaut stehen.
+
+Bestätigte Änderungen sind grün markiert und lassen sich rückgängig machen. Prüfen Sie Dosis, Einheit und Häufigkeit auch im fertigen Entwurf vor der Übernahme in T2med.
+
 ### Etwas ergänzen oder neu formulieren lassen
 
 | Situation | Vorgehen |
