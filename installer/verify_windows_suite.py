@@ -47,7 +47,7 @@ def verify_bridge(pkg, suite, request):
 
 
 def check():
-    manifest=json.loads((ROOT/'dist/desktop-2.1.6.json').read_text())
+    manifest=json.loads((ROOT/'dist/desktop-2.2.3.json').read_text())
     assert manifest['manufacturer_key']=='production' and manifest['plaintext_key_scan']
     for meta in manifest['artifacts']:
         p=ROOT/'dist'/meta['file']
@@ -77,6 +77,9 @@ def check():
                 assert set(files)<=set(z.namelist())
                 assert all(not Path(n).is_absolute() and '..' not in Path(n).parts for n in z.namelist())
         assert (pkg/'client/installer/windows_suite.py').is_file()
+        for filename in ('windows_diagnostics.py', 'windows_logs.py'):
+            assert (pkg/'client/installer'/filename).read_bytes() == (ROOT/'installer'/filename).read_bytes()
+        assert (pkg/'client/installer/LogRules.json').read_bytes() == (ROOT/'server-windows/windows/LogRules.json').read_bytes()
         assert (pkg/'server/windows/Service.ps1').is_file()
         fw=(pkg/'server/windows/ModuleFirewall.ps1').read_text(encoding='utf-8-sig')
         assert fw==(ROOT/'server-windows/windows/ModuleFirewall.ps1').read_text(encoding='utf-8-sig')
@@ -100,14 +103,14 @@ def check():
         assert 'firewall_warning' in (pkg/'WizardBridge.ps1').read_text(encoding='utf-8-sig')
         assert 'status.firewall_warning' in (pkg/'client/installer/ui.html').read_text()
         with tarfile.open(pkg/'server/linux-payload.tar') as tf:
-            assert tf.extractfile('VERSION').read().strip()==b'2.1.6'
+            assert tf.extractfile('VERSION').read().strip()==b'2.2.3'
             for name in ['api','scheduler','runtime','universal']:
                 code='runtime/kienzledoku_commander/'+name+'.py'
                 assert tf.extractfile(code).read()==(ROOT/'server-windows/linux'/code).read_bytes()
             assert b'multilingual' in tf.extractfile('runtime/turbo_asr.py').read()
             assert len(json.load(tf.extractfile('models.json')))==13
             assert b'check_llama_builds' in tf.extractfile('control.py').read()
-            for code in ('runtime/serial_server.py','control.py','install_server.py'):
+            for code in ('verify.py','runtime/serial_server.py','control.py','install_server.py'):
                 assert tf.extractfile(code).read()==(ROOT/'server-windows/linux'/code).read_bytes()
             assert b'KIENZLEDOKU_WSL_LAN' in tf.extractfile('runtime/serial_server.py').read()
             assert b'--wsl-lan' in tf.extractfile('control.py').read()
@@ -152,11 +155,13 @@ def check():
         for key in PORTS:
             entry=cat[key+'.server']
             package(suite/'modules'/entry['file'],entry)
-        assert manifest['version']==manifest['windows_server_version']=='2.1.6'
+        assert manifest['version']==manifest['windows_server_version']=='2.2.3'
         assert manifest['connect']=='2.2.0'
-        assert cat['datenpflege.server']['version']=='1.1.0'
-        assert p['version']=='2.1.4'  # Windows 2.1.6 uses Linux suite 2.1.4.
-        assert sha(suite/'modules'/cat['datenpflege.server']['file'])=='ad70badde7306e1ab7d3b6e85ea7072fa2d41f49e04e286f006ed081794f9fb7'
+        assert cat['datenpflege.server']['version']=='1.1.1'
+        assert p['version']=='2.2.0'
+        assert cat['ocr.server']['version']=='4.1.2'
+        assert sha(suite/'modules'/cat['ocr.server']['file'])=='1a5c8dfce0df49953d6385f75930c59ceb7213c2e96ce2c4281159697ee26498'
+        assert sha(suite/'modules'/cat['datenpflege.server']['file'])=='e2e3550936e9fb2e32c0b1f484b3f1a688f2d0979e1cba27fc290a6b529e5608'
         assert req['server']['datenpflege']['allowedNetworks']==''
         assert 'id="dp-restrict"' in (pkg/'client/installer/ui.html').read_text()
         for request, expected in reviews:
@@ -164,12 +169,12 @@ def check():
             planned=plan(request,previous)
             action=next(a for a in planned['actions'] if a['key']=='datenpflege.server')
             assert action['settings']['allowedNetworks']==expected
-        for name in ('Engine.ps1','CommanderNetwork.ps1'):
+        for name in ('SafeLog.ps1','LogRules.json','Engine.ps1','CommanderNetwork.ps1','Migration.ps1','MigrationDisk.cs','Service.ps1','ServerReset.ps1','Core.psm1','transfer_model.py','storage_probe.py','suite_wsl.py'):
             assert (pkg/'server/windows'/name).read_text(encoding='utf-8-sig')==(ROOT/'server-windows/windows'/name).read_text(encoding='utf-8-sig')
         assert admin==(ROOT/'windows/Admin.ps1').read_text(encoding='utf-8-sig')
         for extra in ('server/windows/SetupProgress.ps1','server/windows/CommanderNetwork.ps1','client/installer/windows_diagnostics.py'):
             assert (pkg/extra).is_file()
-        assert (pkg/'server/VERSION').read_text().strip()=='2.1.6'
+        assert (pkg/'server/VERSION').read_text().strip()=='2.2.3'
         assert 'Befundwand 1.6.4' in (pkg/'client/installer/ui.html').read_text()
         assert 'Assert-BefundwandServices' in (pkg/'server/windows/Service.ps1').read_text()
         assert 8445 in prepare_ports and not {80,443,18765}.intersection(prepare_ports)

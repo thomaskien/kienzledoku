@@ -27,6 +27,13 @@ class BackendFailure(CommanderError):
     status = 502
     message = "Das angeforderte Modell konnte die Verarbeitung nicht abschließen."
 
+    def __init__(self, message=None, *, reason=None, http_status=None):
+        super().__init__(message)
+        # Never pass free-form worker errors or request bodies to the HTTP caller.
+        self.reason = reason if reason in ('template', 'context', 'memory', 'load', 'http',
+            'connection', 'timeout', 'response', 'incomplete', 'document') else 'backend'
+        self.http_status = http_status if type(http_status) is int and 400 <= http_status <= 599 else None
+
 
 class QueueFull(CommanderError):
     code = "queue_full"

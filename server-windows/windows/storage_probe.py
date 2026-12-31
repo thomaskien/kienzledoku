@@ -8,6 +8,7 @@ import hashlib
 import tempfile
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import sys
@@ -84,7 +85,7 @@ def probe(files, base=Path('/opt/kienzledoku-server'), state=Path('/var/lib/kien
 
 
 if __name__ == '__main__':
-    if (os.environ.get('WSL_DISTRO_NAME') != 'kienzledoku-server' or
+    if (not re.fullmatch(r'kienzledoku-server(?:-[0-9a-f]{32})?', os.environ.get('WSL_DISTRO_NAME', '')) or
             not Path('/etc/kienzledoku-server/windows-installer-owned').is_file()):
         raise ValueError('Platzprüfung nur in der eigenen WSL-Umgebung ausführen.')
     request = json.loads(base64.b64decode(sys.argv[1]).decode('utf-8-sig'))

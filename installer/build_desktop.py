@@ -14,7 +14,7 @@ import tarfile
 import tempfile
 import zipfile
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='2.1.6'
+VERSION='2.2.3'
 sys.path.insert(0,str(ROOT))
 from installer.product_key_build import ProductKeyBuild
 def run(argv,**kw): subprocess.run(list(map(str,argv)),check=True,**kw)
@@ -49,8 +49,9 @@ def main():
         for name in ('LICENSE','prompt_documentation.txt','assets'): copy(ROOT/name,client/name)
         copy(ROOT/'LICENSE',payload/'LICENSE')
         copy(ROOT/'docs/universal.md',payload/'docs/universal.md')
+        copy(ROOT/'server-windows/windows/LogRules.json',client/'installer/LogRules.json')
         for name in ('install.ps1','uninstall.ps1','install.cmd','installer_client.py','Update.ps1','ClientRuntime.ps1'): ps_copy(ROOT/'windows'/name,client/name)
-        for name in ('__init__.py','wizard.py','ui.html','options.py','windows_core.py','windows_suite.py','windows_profiles.py','windows_diagnostics.py','windows_review.py','windows_launch.py'):
+        for name in ('__init__.py','wizard.py','ui.html','options.py','windows_core.py','windows_suite.py','windows_profiles.py','windows_diagnostics.py','windows_logs.py','windows_review.py','windows_launch.py'):
             copy(ROOT/'installer'/name,client/'installer'/name)
         for name in ('Admin.ps1','WizardConfig.psm1','WizardBridge.ps1','UninstallUI.ps1'):
             ps_copy(ROOT/'windows'/name,payload/name)

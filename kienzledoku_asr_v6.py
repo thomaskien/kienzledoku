@@ -13,7 +13,7 @@ Prinzip:
 - Pausen werden am Nullsignal nach der benutzergesteuerten Stilleschwelle erkannt.
 - Jeder Kernblock wird spätestens nach 20 Sekunden (plus Segmentframe) begrenzt.
 - Nach natürlicher Pause wird ein fertiger logischer Kernblock erzeugt.
-- Jeder ASR-Auftrag enthält zusätzlich Vor- und Nachkontext: bei Deutsch 8 s
+- Jeder ASR-Auftrag enthält zusätzlich Vor- und Nachkontext: bei Deutsch standardmäßig 4 s
   davor, damit Whisper den Zusammenhang hört, sonst je 0,7 s.
 - Der Server-Endpunkt /v1/asr/final-block nutzt das bereits residente
   faster-whisper large-v3 direkt (Beam 5, VAD aus, previous_text aus).
@@ -423,6 +423,8 @@ def _select_result_for_core(result, physical_start_s, core_start_s, core_end_s, 
             'end': ge,
             'text': str(word.get('word', '')),
         }
+        if 'language' in word:
+            item['language'] = word['language']
         prob = word.get('probability')
         if isinstance(prob, (int, float)):
             item['probability'] = float(prob)
@@ -448,6 +450,7 @@ def _select_result_for_core(result, physical_start_s, core_start_s, core_end_s, 
             'start': gs,
             'end': ge,
             'text': str(seg.get('text', '')).strip(),
+            **({'language': seg['language']} if 'language' in seg else {}),
         })
 
     if words:
@@ -633,6 +636,28 @@ def speaker_transcript(asr_segments, diar_segments):
     return rendered.strip(), paragraphs
 
 
+def foreign_spans(text, items):
+    """Offsets within this final block, for the local Record callback only."""
+    if not any(item.get('language', 'de') != 'de' for item in items):
+        return []
+    spans = []
+    cursor = 0
+    for item in items:
+        token = item['text'].strip()
+        if not token:
+            continue
+        start = text.find(token, cursor)
+        if start < 0:
+            return [(0, len(text))]
+        cursor = start + len(token)
+        if item.get('language', 'de') != 'de':
+            if spans and not text[spans[-1][1]:start].strip():
+                spans[-1] = (spans[-1][0], cursor)
+            else:
+                spans.append((start, cursor))
+    return spans
+
+
 def llm_root(base):
     base = base.rstrip('/')
     return base if base.endswith('/v1') else base + '/v1'
@@ -770,7 +795,7 @@ async def transcribe_vad_block(args, url, pcm, job, physical_start):
     # Der lange Vorlauf gilt nur für Deutsch: Mehrsprachig wählt die Sprache je
     # Abschnitt. Für einen stillen Kern soll er keinen Whisper-Aufruf auslösen.
     skip = aligned_byte(job.get('short_start', physical_start) - physical_start)
-    if not multilingual and any(pcm[skip:]):
+    if not multilingual and args.language == 'de' and any(pcm[skip:]):
         skip = 0
     pcm, skipped = pcm[skip:], skip / float(BYTES_PER_SEC)
     spans = await asyncio.to_thread(speech_spans, pcm, enabled, multilingual, pause_ms)
@@ -789,9 +814,12 @@ async def transcribe_vad_block(args, url, pcm, job, physical_start):
             args.language, args.asr_api_key, args.asr_timeout, bool(getattr(args, 'commander', None)), multilingual)
         if multilingual and result.get('multilingual') is not True:
             combined['multilingual_unsupported'] = True
+        language = result.get('language') or ('unknown' if multilingual else args.language)
         for key in ('words', 'segments'):
             for item in result.get(key) or []:
                 shifted = dict(item)
+                if language != 'de':
+                    shifted['language'] = language
                 shifted['start'] = float(item['start']) + offset
                 shifted['end'] = float(item['end']) + offset
                 combined[key].append(shifted)
@@ -871,6 +899,8 @@ async def asr_worker(args, audio, queue, block_results, stats):
                 end=job['core_end'],
                 text=text or '',
                 multilingual=result.get('multilingual', False),
+                **({'foreign_ranges': foreign_spans(text, words or segments)}
+                   if getattr(args, 'event_callback', None) else {}),
             )
             if result.get('multilingual_unsupported'):
                 emit_for(args, 'multilingual_unsupported', block_id=job['id'])
@@ -978,6 +1008,9 @@ async def run_recording(args):
 async def _run_recording(args, audio):
     if args.pause_seconds <= 0:
         raise ValueError('--pause-seconds muss > 0 sein.')
+    lead = getattr(args, 'lead_context_seconds', args.context_seconds)
+    if not math.isfinite(lead) or lead < 0:
+        raise ValueError('--lead-context-seconds muss eine nichtnegative endliche Zahl sein.')
     if args.context_seconds < 0:
         raise ValueError('--context-seconds muss >= 0 sein.')
     if args.context_seconds > args.short_block_pause_seconds:
@@ -1299,8 +1332,8 @@ def parse_args():
     p.add_argument('--min-block-seconds', type=float, default=4.0)
     p.add_argument('--max-block-seconds', type=float, default=20.0)
     p.add_argument('--context-seconds', type=float, default=0.7)
-    p.add_argument('--lead-context-seconds', type=float, default=8.0,
-                   help='Vorlauf je Block bei Deutsch, damit Whisper den Zusammenhang hört.')
+    p.add_argument('--lead-context-seconds', type=float, default=4.0,
+                   help='Vorlauf bei Deutsch ohne Commander (Standard 4 s). Mit Commander gilt die Servervorgabe.')
     p.add_argument('--segment-frame-ms', type=int, default=30)
 
     # Accept old replay scripts without restoring their removed second gate.
@@ -1370,6 +1403,13 @@ def main():
         print(sd.query_devices())
         return 0
 
+    if args.commander_client:
+        try:
+            settings = args.commander_client.documentation_settings()
+            args.lead_context_seconds = settings['asr_lead_ms'] / 1000
+        except RuntimeError as exc:
+            print('FEHLER Commander-Einstellungen:', exc, file=sys.stderr)
+            return 2
     if args.replay_speed < 0:
         print('FEHLER: --replay-speed muss >= 0 sein.', file=sys.stderr)
         return 2

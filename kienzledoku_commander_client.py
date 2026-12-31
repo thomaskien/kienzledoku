@@ -174,12 +174,16 @@ class CommanderClient:
                     "prompt": "",
                     "prompt_template": "",
                     "legacy": True,
+                    "asr_lead_ms": 700,
                 }
             raise
         try:
             fields = validate_fields(value["fields"])
             prompt = value["prompt"]
             prompt_template = value["prompt_template"]
+            lead_ms = value.get("asr_lead_ms", 700)  # Previous Record versions sent 700 ms.
+            if type(lead_ms) is not int or lead_ms not in (700, 2000, 4000, 6000, 8000):
+                raise ValueError()
             multilingual = value.get("multilingual_prompt")
             if multilingual is not None and (not isinstance(multilingual, str)
                     or not multilingual.strip() or len(multilingual) > 204000):
@@ -190,7 +194,7 @@ class CommanderClient:
         except (KeyError, TypeError, ValueError):
             raise RuntimeError("Commander liefert keine gültige Dokumentationskonfiguration.") from None
         return {"fields": fields, "prompt": prompt, "prompt_template": prompt_template,
-                "legacy": False, **({"multilingual_prompt": multilingual} if multilingual else {})}
+                "asr_lead_ms": lead_ms, "legacy": False, **({"multilingual_prompt": multilingual} if multilingual else {})}
 
     def runtime_status(self):
         value = self.request("/v1/runtime/status", timeout=12)

@@ -17,10 +17,22 @@ def multilingual_template(standard):
             "teilweise in einer anderen Sprache geführt wurde. Übersetze genau und ohne Ergänzungen.")
 
 
+def upgrade_default_prompt(previous, default, *, multilingual=False):
+    """Installer only: update the exact old built-in templates, never a practice's edits."""
+    if not previous:
+        return default
+    import hashlib
+    digest = hashlib.sha256(previous.replace('\r\n', '\n').rstrip('\n').encode('utf-8')).hexdigest()
+    old = ('19cd3693340007264a678061f4e8879d7254a6d62effa9f054b763dbe92a45b7' if multilingual else
+           '462e232a8d640024b9c3b8e832bbdb2c16eb5635dcad3c30fca131a39ae53e3f')
+    return default if digest == old else previous
+
+
 DEFAULT_DOCUMENT_FIELDS = ("anamnese", "befund", "therapie", "prozedere")
-DOCUMENT_FIELDS = ("anamnese", "befund", "ekg", "sonografie", "therapie", "prozedere", "notiz")
+DOCUMENT_FIELDS = ("anamnese", "sozialanamnese", "befund", "ekg", "sonografie", "therapie", "prozedere", "notiz")
 DOCUMENT_LABELS = {
     "anamnese": "Anamnese",
+    "sozialanamnese": "Sozialanamnese",
     "befund": "Befund",
     "ekg": "EKG",
     "sonografie": "Sonografie",
@@ -28,7 +40,7 @@ DOCUMENT_LABELS = {
     "prozedere": "Prozedere",
     "notiz": "Notiz",
 }
-DOCUMENT_CODES = {"ekg": "EKG", "sonografie": "SON", "notiz": "NOT"}
+DOCUMENT_CODES = {"sozialanamnese": "SOZ", "ekg": "EKG", "sonografie": "SON", "notiz": "NOT"}
 
 OUTPUT_MODE_STRUCTURED = "structured"
 OUTPUT_MODE_SINGLE = "single"

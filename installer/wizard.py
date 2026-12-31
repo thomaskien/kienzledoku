@@ -92,6 +92,11 @@ def handler(installer,csrf,uninstaller=None):
                         self.json(installer.review.preview(body))
                 elif sys.platform=='win32' and path=='/api/diagnostics':
                     self.json(installer.save_diagnostics())
+                elif sys.platform=='win32' and path=='/api/server/fresh':
+                    if body:raise ValueError('Die Bereinigung akzeptiert keine Einstellungen oder Pfade.')
+                    with operation_lock:
+                        if uninstaller.snapshot()['running']:raise ValueError('Die Deinstallation läuft bereits.')
+                        self.json(installer.prepare_fresh())
                 elif sys.platform=='win32' and path=='/api/profile/export':
                     self.json(windows_profiles.export_profile(body))
                 elif sys.platform=='win32' and path=='/api/profile/import':

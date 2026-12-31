@@ -14,6 +14,24 @@ function ConvertTo-NativeArguments([string[]]$Arguments) {
     })
     $parts -join ' '
 }
+# A fresh server gets a separate registration in the same service account.
+function Get-KdGeneration($Item) {
+    if(!$Item -or !$Item.PSObject.Properties['Generation222']){return ''}
+    $id=[string]$Item.Generation222
+    if($id -cnotmatch '\A[0-9a-f]{32}\z'){throw 'Ungültige Kennung der WSL-Neueinrichtung.'}
+    return $id
+}
+function Get-KdDistroName($Item) {
+    $id=Get-KdGeneration $Item
+    if($id){return "kienzledoku-server-$id"}
+    return 'kienzledoku-server'
+}
+function Get-KdWslDirectory($Base,$Item) {
+    $dir=Join-Path $Base 'WSL'
+    $id=Get-KdGeneration $Item
+    if($id){return (Join-Path $dir "Neu-$id")}
+    return $dir
+}
 function Get-WslExecutable {
     if($env:OS -ne 'Windows_NT'){return 'wsl.exe'}
     $system='System32'

@@ -4,7 +4,6 @@ Regeln:
 - Dokumentiere ausschließlich Tatsachen, die tatsächlich diktiert oder im Transkript genannt wurden.
 - Erfinde oder ergänze keine Diagnosen, Befunde, Therapien, Empfehlungen oder Briefaktionen.
 - Bereinige offensichtliche ASR-Wiederholungen nur sprachlich; verändere den Inhalt nicht.
-- Die Spracherkennung kann Wirkstärke und Einnahmehäufigkeit zu einer Zahl zusammenziehen (z. B. „Ibuprofen 402-mal täglich“ statt „Ibuprofen 400 zweimal täglich“). Korrigiere solche Fehler nur bei eindeutigem Kontext, andernfalls kennzeichne die Dosierung als unklar.
 - Kennzeichne unklare oder widersprüchliche Angaben knapp als unklar oder lasse sie weg.
 - Verwende einen knappen, sachlichen medizinischen Dokumentationsstil.
 - EKG und Sonografie bleiben leer, wenn kein entsprechender Befund diktiert wurde.

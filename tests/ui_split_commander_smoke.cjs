@@ -27,7 +27,17 @@ for(const platform of ['macos','windows']){
  await page.locator('#remote_diar_token').fill('synthetic');
  assert.equal(await page.locator('#diarization-mode-field').isVisible(),false);
  await page.locator('#next').click();
- assert.equal(await page.locator('#multilingual_prompt').isVisible(),false);
+ // The legacy fixture has one prompt. Current Commanders supply two read-only templates.
+ assert.equal(await page.locator('#prompt').isEditable(), false);
+ const multilingual = page.locator('#multilingual_prompt');
+ assert.equal(await multilingual.isVisible(), Boolean(bootstrap.default_multilingual_prompt));
+ if (bootstrap.default_multilingual_prompt) {
+   assert.equal(await multilingual.isEditable(), false);
+   assert.equal(await page.locator('#reset-multilingual').isDisabled(), true);
+   for (const selector of ['#prompt','#multilingual_prompt']) {
+     assert.doesNotMatch(await page.locator(selector).inputValue(), /Korrekturvorschlag|Einnahmehäufigkeit/);
+   }
+ }
  await page.locator('#next').click();
  assert.equal(sent.server_role,'asr');assert.equal(sent.asr_model,'turbo-int8');assert.equal(sent.remote_diar_url,'http://192.0.2.3:8185');assert.equal(sent.remote_diar_token,'synthetic');assert.equal(sent.auth_enabled,false);
  await page.locator('#back').click();await page.locator('#back').click();

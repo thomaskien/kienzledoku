@@ -1,4 +1,4 @@
-param([ValidateSet('Inspect','Install','Uninstall')][string]$Action='Inspect',[string]$InputPath,[string]$ProgressPath,[string]$ResultPath)
+param([ValidateSet('Inspect','Install','Uninstall','Fresh')][string]$Action='Inspect',[string]$InputPath,[string]$ProgressPath,[string]$ResultPath)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 $root=$PSScriptRoot
@@ -8,6 +8,7 @@ Import-Module (Join-Path $serverRoot 'windows/Core.psm1') -Force
 Import-Module (Join-Path $root 'WizardConfig.psm1') -Force
 . (Join-Path $root 'SetupUninstall.ps1')
 . (Join-Path $serverRoot 'windows/WizardError.ps1')
+. (Join-Path $serverRoot 'windows/Migration.ps1')
 $script:installStep='Vorhandene Installation prüfen'
 function Report([string]$Message,[int]$Percent,$Extra=@{}){
     $script:installStep=$Message
@@ -52,7 +53,17 @@ $held=$false;$mutex=$null
 try {
     $components=Get-KienzledokuComponents
     $previous=$null
-    if($components.ServerConfig){$previous=Read-Json $components.ServerConfig}
+    $machine=Get-ItemProperty 'HKLM:\SOFTWARE\KienzleDoku\Server' -ErrorAction SilentlyContinue
+    $generation=Get-KdGeneration $machine
+    $fresh=[bool]($generation -and !$machine.Ready)
+    $localReceipt=if($fresh){Join-Path $env:LOCALAPPDATA "kienzledoku-server\Sicherung-$generation\bereit.txt"}
+    $desktopPending=$fresh -and !(Test-Path -LiteralPath $localReceipt -PathType Leaf)
+    if($components.ServerConfig -and $Action -ne 'Fresh'){
+        try{$previous=Read-Json $components.ServerConfig}catch{
+            if($Action -ne 'Inspect' -and !$fresh){throw}
+        }
+        if($generation -and (Get-KdGeneration $previous) -ne $generation){$previous=$null}
+    }
     if($Action -eq 'Inspect'){
         $hw=$null;try{$hw=Get-Hardware}catch{}
         # Configuration has file references, never embedded access tokens.
@@ -66,7 +77,9 @@ try {
                 $listeners=@(Get-NetTCPConnection -State Listen -ErrorAction Stop | Select-Object LocalAddress,LocalPort)
             }catch{}
         }
-        @{hardware=$hw;listeners=$listeners;workstation=$ws;inventory=$inv;previous=$previous;client=$components.ClientInstalled}|ConvertTo-Json -Depth 24 -Compress
+        $machineRoot=if($machine.Root -match '^[A-Za-z]:\\kienzledoku$'){$machine.Root}
+        @{hardware=$hw;listeners=$listeners;workstation=$ws;inventory=$inv;previous=$previous;client=$components.ClientInstalled;
+          machine_root=$machineRoot;fresh=$fresh;reset_pending=[bool]($machine.Reset222 -or $desktopPending)}|ConvertTo-Json -Depth 24 -Compress
         exit 0
     }
     $mutex=New-Object Threading.Mutex($false,'Local\kienzledoku-desktop-setup')
@@ -105,9 +118,78 @@ try {
     $importRoot=Join-Path $state ("Import-"+$id)
     $pending=Join-Path $state 'pending-install.json'
     $oldRunning=$false
+    $oldStopped=$false
+    $autoPath='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    $autoName='kienzledoku Server'
+    $autoBackup=Join-Path $state 'migration-previous-run.json'
+    if($Action -eq 'Fresh'){
+        Report 'Serverbestand prüfen und Bereinigung bestätigen.' 3 @{stage='cleanup';completed=@()}
+        $auto=(Get-ItemProperty -LiteralPath $autoPath -Name $autoName -ErrorAction SilentlyContinue).$autoName
+        if($auto -and ($auto -notmatch '(?i)\\app\\windows\\Control\.ps1' -or $auto -notmatch '(?i)-Action Start')){
+            throw 'Der vorhandene Autostart ist nicht eindeutig zugeordnet. Keine Bereinigung.'
+        }
+        if(Get-KdRegistration){
+            $wsl=Get-WslExecutable
+            $names=(& $wsl --list --running --quiet | Out-String).Replace([string][char]0,'')
+            if($LASTEXITCODE -or 'kienzledoku-server' -in @($names -split '\r?\n' | ForEach-Object {$_.Trim()})){
+                throw 'Vor der Neueinrichtung den alten benutzerbezogenen Server beenden und seinen Status prüfen.'
+            }
+        }
+        if($desktopPending -and !$machine.Reset222){
+            # The elevated half already committed. Only complete this user's
+            # interrupted backup. Never generate another server on retry.
+            if($machine.OwnerSid -ne $sid -or $machine.Root -notmatch '\A[A-Za-z]:\\kienzledoku\z'){
+                throw 'Bitte die Bereinigung im ursprünglichen Konto fortsetzen.'
+            }
+            $result=@{ok=$true;generation=$generation;archive=(Join-Path $machine.Root "Sicherungen\Server-$generation");
+                target=(Get-KdWslDirectory $machine.Root $machine)}
+        }else{
+            $argsAdmin=ConvertTo-NativeArguments @('-NoLogo','-STA','-NoProfile','-ExecutionPolicy','Bypass','-File',"$root\Admin.ps1",'-Request',$InputPath,'-OwnerSid',$sid,'-Id',$id,'-PrepareFresh')
+            $proc=Start-Process -FilePath "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -Verb RunAs -ArgumentList $argsAdmin -PassThru -WindowStyle Hidden -Wait
+            if(!(Test-Path -LiteralPath "$reply\result.json")){throw "Bereinigung ohne Abschlussmeldung beendet (Exitcode $($proc.ExitCode))."}
+            $result=Read-Json "$reply\result.json"
+        }
+        if(!$result.ok){throw "Systemeinrichtung, Zeile $($result.line) • $($result.error)"}
+        if(!$result.cancelled){
+            $machine=Get-ItemProperty 'HKLM:\SOFTWARE\KienzleDoku\Server'
+            $generation=Get-KdGeneration $machine
+            if(!$generation -or $generation -ne $result.generation -or $machine.Reset222 -or $machine.Ready -or $machine.OwnerSid -ne $sid){
+                throw 'Die Bestätigung der Bereinigung gehört nicht zum aktuellen Benutzer.'
+            }
+            $backup=Join-Path $state "Sicherung-$generation"
+            Assert-KienzledokuPath $state
+            Assert-KienzledokuPath $backup
+            if(!$desktopPending -and (Test-Path -LiteralPath $backup)){throw 'Die persönliche Sicherung ist bereits vorhanden.'}
+            $null=[IO.Directory]::CreateDirectory($backup)
+            if($auto){
+                $autoFile=Join-Path $backup 'autostart.json'
+                if(Test-KdFile $autoFile){
+                    if((Read-Json $autoFile).Command -ne $auto){throw 'Autostart wurde zwischenzeitlich geändert.'}
+                }else{Write-Json $autoFile @{Command=$auto}}
+                if((Get-ItemProperty -LiteralPath $autoPath -Name $autoName).$autoName -ne $auto){throw 'Autostart wurde zwischenzeitlich geändert.'}
+                Remove-ItemProperty -LiteralPath $autoPath -Name $autoName
+            }
+            foreach($file in 'service.json','pending-install.json','migration-previous-run.json','hf.token','installer-commander.token','remote-llm.token','remote-diar.token','client.token','network-owned.json','progress.json'){
+                $from=Join-Path $state $file
+                if(Test-KdFile $from){[IO.File]::Move($from,(Join-Path $backup $file))}
+            }
+            $support=Join-Path $env:LOCALAPPDATA 'kienzledoku-installer'
+            Assert-KienzledokuPath $support
+            foreach($file in 'auswahl-2.1.json','fortschritt-2.1.json','server-location.json'){
+                $from=Join-Path $support $file
+                if(Test-KdFile $from){[IO.File]::Move($from,(Join-Path $backup $file))}
+            }
+            [IO.File]::WriteAllText((Join-Path $backup 'bereit.txt'),$generation)
+        }
+        Write-Json $ResultPath @{done=$true;cancelled=[bool]$result.cancelled;archive=$result.archive;target=$result.target}
+        exit 0
+    }
+    $autoValue=''
+    $proc=$null
     $previousPath=$components.ServerConfig
     $backup=Join-Path $state "Sicherung-$id"
     $ui|Add-Member -NotePropertyName legacy_disk -NotePropertyValue ''
+    $ui|Add-Member -NotePropertyName legacy_identity -NotePropertyValue ''
     if($ui.role_actions.workstations.record -eq 'remove'){Assert-KienzledokuClosed $components.Client}
     if($hasClient){
         . (Join-Path $root 'client/ClientRuntime.ps1')
@@ -116,12 +198,13 @@ try {
     try{
         if($hasServer){
             Report 'Windows und bisherige Installation prüfen.' 2
+            if($machine.Reset222 -or $desktopPending){throw 'Die Bereinigung wurde unterbrochen. Bitte zuerst „Server bereinigen“ erneut aufrufen.'}
             $hw=Get-Hardware
             if($hw.Build -lt 22000 -or $hw.Architecture -ne 'AMD64'){throw 'Lokaler Server benötigt Windows 11 x64.'}
             if($ui.commander){
                 $cfg=New-WizardServerConfig $ui $previous $hw $state (Get-InstallerVersion) (Get-Catalog $serverRoot)
             }else{
-                $cfg=[pscustomobject]@{Version='2.1.6';Models=@();ServerRole='llm';StateDirectory=$state;InstallDirectory=$ui.install_directory;CacheDirectory=$ui.cache_directory;Sources=@();NetworkMode='local';NetworkRemove=$false;TokenFile='';RemoteLlmTokenFile='';RemoteDiarTokenFile='';CommanderTokenFile='';WslRamGiB=[Math]::Max(4,[Math]::Min(16,[int]($hw.RamBytes/1GB)-4));VerifyModelFiles=$true;CleanupModelStaging=$false}
+                $cfg=[pscustomobject]@{Version='2.2.3';Models=@();ServerRole='llm';StateDirectory=$state;InstallDirectory=$ui.install_directory;CacheDirectory=$ui.cache_directory;Sources=@();NetworkMode='local';NetworkRemove=$false;TokenFile='';RemoteLlmTokenFile='';RemoteDiarTokenFile='';CommanderTokenFile='';WslRamGiB=[Math]::Max(4,[Math]::Min(16,[int]($hw.RamBytes/1GB)-4));VerifyModelFiles=$true;CleanupModelStaging=$false}
             }
             $services=@{}
             if($previous.Services){foreach($p in $previous.Services.PSObject.Properties){$services[$p.Name]=$p.Value}}
@@ -142,6 +225,7 @@ try {
             )
             $extras=@{ResumeSetup=[bool]$ui.resume_attempt;BefundwandPrivateApache=$privateApache;DisabledServices=$disabled;T2medTarget=$ui.t2med_url;CdnPort=$ui.cdn_port;Base=$ui.install_directory;Commander=$ui.commander;KeepDownloads=$ui.keep_downloads;ModulePorts=@($ui.ports);ModuleAddress=$ui.listen_host;Services=$services;ConfigureModules=$configure;AdminRetryId=$id;CleanupIds=@($ui.cleanup_models)}
             foreach($k in $extras.Keys){$cfg|Add-Member -NotePropertyName $k -NotePropertyValue $extras[$k] -Force}
+            if($generation){$cfg|Add-Member -NotePropertyName Generation222 -NotePropertyValue $generation -Force}
             $null=[IO.Directory]::CreateDirectory($backup)
             if($previousPath){Copy-Item -LiteralPath $previousPath -Destination "$backup\previous.json";Set-PrivateFile "$backup\previous.json"}
             foreach($file in 'hf.token','installer-commander.token','remote-llm.token','remote-diar.token','client.token','pending-install.json'){
@@ -170,28 +254,64 @@ try {
             }
             Write-Json $pending $cfg;Set-PrivateFile $pending
             $machine=Get-ItemProperty 'HKLM:\SOFTWARE\KienzleDoku\Server' -ErrorAction SilentlyContinue
-            if(!$machine.Ready){
-                foreach($key in @(Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' -ErrorAction SilentlyContinue)){
-                    $distro=Get-ItemProperty $key.PSPath
-                    if($distro.DistributionName -ne 'kienzledoku-server'){continue}
+            if(!$generation -and !(Test-KdManaged $machine)){
+                $registration=Get-KdRegistration
+                if(!$registration -and ($machine.Migration221 -or ($previous -and !$previous.Base -and $previous.InstallDirectory -and (Test-Path (Join-Path $previous.InstallDirectory 'wsl\ext4.vhdx'))))){
+                    throw 'WSL-Übernahme nicht möglich. Die alte Registrierung fehlt. Bitte Setup im ursprünglichen Konto starten.'
+                }
+                if($registration){
                     if(!$ui.commander){throw 'Bestehenden Commander für die Migration mit auswählen.'}
+                    if($machine -and $machine.Root -ne $cfg.Base){throw 'Die angefangene Migration gehört zu einem anderen Installationsordner.'}
+                    if($machine.Migration221 -and ($machine.Migration221|ConvertFrom-Json).User -ne $sid){throw 'Bitte die WSL-Übernahme im ursprünglichen Konto starten.'}
+                    $disk=$registration.Disk
+                    if(!(Test-KdFile $disk)){throw 'Virtuelle Festplatte der bisherigen Installation fehlt.'}
+                    if($disk -eq (Join-Path $cfg.Base 'WSL\ext4.vhdx')){throw 'Die bisherige WSL-Platte liegt bereits im Dienstziel. Bitte Diagnose speichern.'}
+                    Assert-KienzledokuPath (Split-Path $disk -Parent)
+                    $ui.legacy_disk=$disk
                     $wsl=Get-WslExecutable
                     $argsWsl=@('--distribution','kienzledoku-server','--user','root','--exec')
-                    & $wsl @argsWsl test -f /etc/kienzledoku-server/windows-installer-owned
-                    if($LASTEXITCODE){throw 'WSL-Instanz ohne KienzleDoku-Eigentumsnachweis. Keine Übernahme.'}
-                    Report 'Bisherigen Server kontrolliert beenden und WSL-Datenträger sichern.' 4
-                    $path=[Environment]::ExpandEnvironmentVariables($distro.BasePath) -replace '^\\\\\?\\',''
-                    $disk=Join-Path $path 'ext4.vhdx'
-                    if(!(Test-Path -LiteralPath $disk)){throw 'Virtuelle Festplatte der bisherigen Installation fehlt.'}
-                    & $wsl @argsWsl systemctl is-active --quiet kienzledoku-commander.service
-                    $oldRunning=$LASTEXITCODE -eq 0
+                    Report 'Status der bisherigen WSL-Installation prüfen.' 4
+                    $running=(& $wsl --list --running --quiet | Out-String).Replace([string][char]0,'')
+                    if($LASTEXITCODE){throw 'Die laufenden WSL-Instanzen konnten nicht geprüft werden.'}
+                    $active=@($running -split '\r?\n' | ForEach-Object {$_.Trim()}) -contains 'kienzledoku-server'
+                    # Do not mount a stopped source on a retry merely for inspection.
+                    # Mounting changes the VHDX. Check the Linux marker again on the copy.
+                    if($active -or !$machine){
+                        & $wsl @argsWsl test -f /etc/kienzledoku-server/windows-installer-owned
+                        if($LASTEXITCODE){throw 'WSL-Instanz ohne KienzleDoku-Eigentumsnachweis. Keine Übernahme.'}
+                        if($active){
+                            & $wsl @argsWsl systemctl is-active --quiet kienzledoku-commander.service
+                            $oldRunning=$LASTEXITCODE -eq 0
+                            if($LASTEXITCODE -notin @(0,3,4)){throw 'Der bisherige Commander-Status konnte nicht geprüft werden.'}
+                        }
+                    }
+                    $autoValue=(Get-ItemProperty -LiteralPath $autoPath -Name $autoName -ErrorAction SilentlyContinue).$autoName
+                    if($autoValue){
+                        if($autoValue -notmatch '(?i)\\app\\windows\\Control\.ps1' -or $autoValue -notmatch '(?i)-Action Start'){
+                            throw 'Unbekannter Autostart für den bisherigen Commander. Bitte Diagnose speichern.'
+                        }
+                        Write-Json $autoBackup @{Command=$autoValue}
+                        Set-PrivateFile $autoBackup
+                        Remove-ItemProperty -LiteralPath $autoPath -Name $autoName -ErrorAction Stop
+                    }
                     if($oldRunning){
+                        Report 'Bisherigen Commander kontrolliert beenden.' 4
                         & $wsl @argsWsl python3 /opt/kienzledoku-server/installer/control.py stop
                         if($LASTEXITCODE){throw 'Bisheriger Server konnte nicht beendet werden.'}
+                        $oldStopped=$true
                     }
-                    & $wsl --terminate kienzledoku-server
-                    if($LASTEXITCODE){throw 'WSL-Datenträger noch in Verwendung.'}
-                    $ui.legacy_disk=$disk
+                    if($active -or !$machine){
+                        & $wsl --terminate kienzledoku-server
+                        if($LASTEXITCODE){throw 'WSL-Datenträger noch in Verwendung.'}
+                    }
+                    Report 'Warte auf Freigabe der alten WSL-Festplatte (maximal 90 Sekunden).' 4
+                    if(!('KdDisk221' -as [type])){Add-Type -Path (Join-Path $serverRoot 'windows/MigrationDisk.cs') -ErrorAction Stop}
+                    $desktopCheck=[pscustomobject]@{Source=$disk;Detail=@{};Base=''}
+                    $sourceCheck=Open-KdSource $desktopCheck
+                    try{
+                        Test-KdHeader $sourceCheck
+                        $ui.legacy_identity=Get-KdFileIdentity $sourceCheck $disk
+                    }finally{$sourceCheck.Dispose()}
                 }
             }
         }
@@ -206,12 +326,29 @@ try {
         if(!$result.ok){throw "Systemeinrichtung, Zeile $($result.line) • $($result.error)"}
     }catch{
         $failure=$_
-        $service=Get-Service KienzleDoku -ErrorAction SilentlyContinue
-        if($hasServer -and (!$service -or $service.Status -ne 'Running')){
+        $serviceKnown=$true
+        try{$service=Get-Service KienzleDoku -ErrorAction Stop}catch{
+            $service=$null
+            $serviceKnown=$_.FullyQualifiedErrorId -like 'NoServiceFoundForGivenName*'
+        }
+        $finalMachine=Get-ItemProperty 'HKLM:\SOFTWARE\KienzleDoku\Server' -ErrorAction SilentlyContinue
+        $safeToRestore=$serviceKnown -and (!$proc -or $proc.HasExited) -and (!$service -or ($service.Status -eq 'Stopped' -and $service.StartType -ne 'Automatic')) -and !(Test-KdManaged $finalMachine)
+        if($safeToRestore -and $ui.legacy_disk -and $finalMachine.Migration221){
+            $last=$finalMachine.Migration221 | ConvertFrom-Json
+            if($last.Phase -eq 'importing'){
+                $inactive=$null
+                try{$inactive=Read-Json (Join-Path $cfg.Base 'Logs\migration-inactive.json')}catch{}
+                $safeToRestore=($last.Job -eq $id -and $inactive.Request -eq $id -and $inactive.Boot -eq $last.Boot -and $inactive.Stopped -eq $true)
+            }
+        }
+        if($hasServer -and (!$service -or $service.Status -eq 'Stopped')){
             foreach($file in 'hf.token','installer-commander.token','remote-llm.token','remote-diar.token','client.token','pending-install.json'){
                 if(Test-Path "$backup\$file"){Save-Secret "$state\$file" ([IO.File]::ReadAllText("$backup\$file"))}
             }
-            if($oldRunning){
+            if($autoValue -and $safeToRestore){
+                Set-ItemProperty -LiteralPath $autoPath -Name $autoName -Value $autoValue
+            }
+            if($oldRunning -and $oldStopped -and $safeToRestore){
                 & $wsl @argsWsl python3 /opt/kienzledoku-server/installer/control.py start
                 if(!$LASTEXITCODE){Start-Process -FilePath $wsl -ArgumentList '--distribution kienzledoku-server --user root --exec python3 /opt/kienzledoku-server/installer/keep_alive.py' -WindowStyle Hidden}
                 else{throw "Alten Server über das bisherige Startmenü erneut starten. $($failure.Exception.Message)"}
@@ -230,7 +367,7 @@ try {
         $link.TargetPath=$exe;$link.Arguments=$arguments;$link.WorkingDirectory=Split-Path $exe -Parent;$link.Save()
     }
     if($hasServer){
-        if($ui.legacy_disk){
+        if($ui.legacy_disk -or $machine.Migration221){
             $legacy=Join-Path $menu 'kienzledoku Server'
             if(Test-Path $legacy){
                 foreach($shortcut in @(Get-ChildItem -LiteralPath $legacy -Filter '*.lnk' -File)){
@@ -335,7 +472,11 @@ try {
             $message="Beim Schritt »$script:installStep« fehlt ein erwarteter Wert. Bitte die Fehlerdetails kopieren."
         }
         $step=if($reply -and (Test-Path -LiteralPath "$reply\step.json")){Read-Json "$reply\step.json"}
-        Write-Json $ResultPath @{done=$false;error=$message;firewall_checks=@($result.firewall_checks);details=$report.Details;stage=$step.stage;completed=$step.completed}
+        $diagnostic=if($result.diagnostic){$result.diagnostic}else{
+            @{file=[IO.Path]::GetFileName($failure.InvocationInfo.ScriptName);line=$failure.InvocationInfo.ScriptLineNumber
+              kind=$failure.Exception.GetType().Name;hresult=('0x{0:X8}' -f $failure.Exception.HResult)}
+        }
+        Write-Json $ResultPath @{done=$false;error=$message;firewall_checks=@($result.firewall_checks);details=$report.Details;stage=$step.stage;completed=$step.completed;diagnostic=$diagnostic;attempt=$id}
     }
     exit 1
 } finally {if($held){$mutex.ReleaseMutex()};if($mutex){$mutex.Dispose()}}

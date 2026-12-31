@@ -5,6 +5,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import pwd
 import secrets
@@ -120,6 +121,8 @@ def validate_config(cfg, vram_mib):
     if cfg['AudioCache'] not in ('ram','disk'): raise ValueError('Ungültiger Audiocache.')
     if cfg.get('ServerRole','full') not in ('full','asr','llm','llm_diar','diar'): raise ValueError('Ungültige Serverrolle.')
     if cfg.get('AsrModel','large-v3') not in ('large-v3','turbo-int8'): raise ValueError('Ungültiges Whisper-Modell.')
+    lead = cfg.get('AsrLeadMs', 4000)
+    if type(lead) is not int or lead not in (700, 2000, 4000, 6000, 8000): raise ValueError('Ungültiger Whisper-Vorlauf.')
     if not enabled_roles(cfg): raise ValueError('Mindestens ein Dienst muss aktiv sein.')
     if 'GpuUuids' not in cfg and vram_mib < 7936:
         if cfg.get('ParallelModel') or not cfg.get('AsrOnDemand',False) or cfg.get('DiarizationMode')!='serial':
@@ -361,6 +364,7 @@ def runtime_settings(cfg,hw):
                 profiles=profiles,prompt_path=str(CONFIG/'prompt_documentation.txt'),control_dir='/run/kienzledoku-commander',
                 diar_control_dir='/run/kienzledoku-commander-diar',max_pending=4,max_remembered=8,max_payload_mib=512,
                 load_timeout=600,backend_timeout=7200,queue_timeout=1800)
+    server['asr_lead_ms'] = cfg.get('AsrLeadMs', 4000)
     server['reanalysis_unload'] = cfg.get('ReanalysisUnload','if_needed')
     if 'GpuUuids' in cfg:
         server['gpu_uuids'] = cfg['GpuUuids']
@@ -519,7 +523,7 @@ def resume_host():
     for filename in ('setup-steps.json','installed.json'):
         try:
             proof=json.loads((STATE/filename).read_text())
-            if (proof.get('version') in ('2.1.2','2.1.3','2.1.4','2.1.5',VERSION) and
+            if (proof.get('version') in ('2.1.2','2.1.3','2.1.4','2.1.5','2.1.6','2.2.0','2.2.1',VERSION) and
                     (proof.get('host') is True or proof.get('verified') is True)):
                 return host_ready()
         except (ValueError,OSError,AttributeError):pass
@@ -530,7 +534,7 @@ def main():
     global VERIFICATIONS, CURRENT_STEP
     parser=argparse.ArgumentParser();parser.add_argument('--config',required=True,type=Path)
     args=parser.parse_args();cfg=json.loads(args.config.read_text(encoding='utf-8-sig'))
-    if os.geteuid()!=0 or os.environ.get('WSL_DISTRO_NAME')!='kienzledoku-server':
+    if os.geteuid()!=0 or not re.fullmatch(r'kienzledoku-server(?:-[0-9a-f]{32})?', os.environ.get('WSL_DISTRO_NAME', '')):
         raise ValueError('Nur als root in der eigenen WSL-Instanz kienzledoku-server ausführen.')
     ubuntu_version()
     STATE.mkdir(parents=True,exist_ok=True)

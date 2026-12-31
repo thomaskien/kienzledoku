@@ -21,6 +21,9 @@ function New-WizardServerConfig($InputConfig,$Previous,$Hardware,[string]$State,
     $cfg.Verify=[bool]$ui.verify;$cfg.VerifyModelFiles=[bool]$ui.verify_models
     $cfg.CleanupModelStaging=[bool]$ui.cleanup_staging;$cfg.ForceModelVerification=($ui.verify_models -and $ui.recheck_models)
     $cfg.AuthEnabled=[bool]$ui.auth_enabled;$cfg.AsrOnDemand=([bool]$ui.asr_on_demand -and $ui.memory_mode -eq 'serial')
+    $lead=if($ui.PSObject.Properties['asr_lead_ms']){$ui.asr_lead_ms}elseif($cfg.Contains('AsrLeadMs')){$cfg.AsrLeadMs}else{4000}
+    if(($lead -isnot [int] -and $lead -isnot [long]) -or $lead -notin @(700,2000,4000,6000,8000)){throw 'Ungültiger Whisper-Vorlauf.'}
+    $cfg.AsrLeadMs=[int]$lead
     $cfg.DiarizationMode=[string]$ui.diarization_mode;$cfg.RemoteLlmUrl=[string]$ui.remote_llm_url
     $cfg.ServerRole=if($ui.server_role){[string]$ui.server_role}else{'full'};$cfg.AsrModel=if($ui.asr_model){[string]$ui.asr_model}else{'large-v3'};$cfg.Diarization=if($null -ne $ui.diarization){[bool]$ui.diarization}else{$true}
     $cfg.RemoteDiarUrl=[string]$ui.remote_diar_url;$cfg.RemoteDiarTokenFile=Join-Path $State 'remote-diar.token'

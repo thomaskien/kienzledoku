@@ -1,6 +1,56 @@
-# kienzledoku 2.1.6 für Windows x64
+# kienzledoku 2.2.3 für Windows x64
 
-Öffnen Sie `kienzledoku-2.1.6-windows-x64-setup.exe` im normalen Windows-Konto des Arbeitsplatzes. Sichern Sie vor einer Aktualisierung die bestehende Konfiguration und den Server. Halten Sie für den Systemschritt die Administratorfreigabe bereit.
+Öffnen Sie `kienzledoku-2.2.3-windows-x64-setup.exe` im normalen Windows-Konto des Arbeitsplatzes. Sichern Sie vor einer Aktualisierung die bestehende Konfiguration und den Server. Halten Sie für den Systemschritt die Administratorfreigabe bereit.
+
+### Änderungen in 2.2.3
+
+- Neue Modelldownloads bleiben standardmäßig zusätzlich auf dem Windows-Laufwerk.
+- Die synthetische Abschlussprüfung bleibt eingeschaltet. Bei einem vollständigen lokalen Server durchläuft sie dreimal pro Qualitätsstufe die Audiokette bis zur Dokumentation und prüft, ob die Spracherkennung anschließend wieder bereit ist. Der separate Langtexttest entfällt.
+- Bei Fehlern während der Modellanfragen zeigt die Diagnose den betroffenen Prüfschritt, das angeforderte Modell, erkannte Fehlerursachen, HTTP-Status und, soweit messbar, den belegten GPU-Speicher in MiB.
+- Nach dem früheren Abbruch bei „Prüfe langen Kontext und Rückkehr zur ASR“ können Sie 2.2.3 mit der bisherigen Auswahl starten. Allein wegen dieses Fehlers ist keine Serverbereinigung erforderlich.
+
+### Server bereinigen und leer neu installieren
+
+Bei der Meldung „Der eingerichtete Dienst ist unvollständig“ prüft Windows die Dienstregistrierung, die Serverkonfiguration und die WSL-Platte. Ein Löschen von AppData entfernt den Dienst und seine Registrierung nicht. Wenn Sie eine bestehende Einrichtung aktualisieren oder eine frühere WSL-Platte weiterverwenden möchten, lassen Sie die Bereinigung aus.
+
+1. Beenden Sie alle Aufnahmen. Öffnen Sie das Setup im bisherigen Windows-Konto. Falls ein alter benutzerbezogener Server noch läuft, beenden Sie ihn über seine Serversteuerung.
+2. Wählen Sie auf der ersten Seite **Server bereinigen und neu installieren** und dann **Server bereinigen …**. Bestätigen Sie die Administratorabfrage. Prüfen Sie Dienststatus, Konfiguration, Speicherorte und Plattengröße. Mit **Nein** brechen Sie vor der Bereinigung ab.
+3. **Ja** stoppt den bisherigen Dienst, deaktiviert ihn und entfernt die eindeutig zugeordneten Freigaben. Der Dienst und das Konto KDService werden weiterverwendet. Programme, Einstellungen, temporäre Dateien und Protokolle des Servers werden im bisherigen Installationsordner unter `Sicherungen\Server-<Kennung>` gesichert. Die benutzerbezogenen Serverdateien liegen unter `%LOCALAPPDATA%\kienzledoku-server\Sicherung-<Kennung>`. Diese Ordner enthalten auch vertrauliche Einstellungen. Geben Sie sie nicht weiter.
+4. Wählen Sie nach der Bereinigung die benötigten Module, prüfen Sie Adressen und Zertifikate und klicken Sie auf **Weiter**. Der neue Server erhält unter `WSL\Neu-<Kennung>` eine eigene, leere WSL-Installation. Die vorherige Platte wird weder überschrieben noch neu importiert. Für frühere Daten und Einstellungen der Fachdienste ist eine gesonderte Wiederherstellung erforderlich. Die alten Platten sind keine externe Datensicherung.
+5. Die bisherigen WSL-Platten und ihre Registrierungen bleiben erhalten. WSL-interne Modelle müssen gegebenenfalls neu geladen werden. Das Windows-Modellarchiv, die Arbeitsplätze und ihre Connect-Konfiguration bleiben bestehen. Prüfen Sie den zusätzlichen Platzbedarf und aktualisieren Sie bei Bedarf den Commander-Zugang am Arbeitsplatz.
+
+Bei einer Unterbrechung der Bereinigung öffnen Sie im selben Konto **Bereinigung fortsetzen**. Wenn die Neuinstallation bereits vorbereitet ist, wählen Sie **Weiter**. Lassen Sie die Sicherungsordner bestehen. Bei einer abweichenden Dienstidentität, einem fremden Pfad oder einer uneindeutigen Zuordnung bricht die Bereinigung ab.
+
+### Fehler nachträglich sichern
+
+Bei einem Installationsfehler legt der Assistent einen gefilterten Eintrag unter `%LOCALAPPDATA%\kienzledoku-installer\Fehler` ab. Mit **Diagnose speichern …** wählen Sie den Speicherort der ZIP-Datei. Nach einem Neustart finden Sie auf der ersten Seite **Fehlerverlauf speichern …**. Der Export enthält bis zu 64 Einträge und berücksichtigt lesbare Systemergebnisse früherer Versionen aus `%ProgramData%\KienzleDoku`. Die Dateizeit älterer Einträge kann sich beim Kopieren geändert haben. Die ZIP enthält technische Fehlerangaben und bekannte Ursachen. Zusätzlich enthält das Archiv die vollständigen lesbaren Installations- und Dienstprotokolle mit geschützten Zugangsdaten. Die Begrenzung auf 64 Einträge betrifft nur die Fehlerübersicht. Unter `Logs/installation.log` finden Sie auch die Aufrufstelle in der Abschlussprüfung. `Protokolle.json` vermerkt, welche Dateien gelesen werden konnten. Der Export erfasst auch ältere Einträge aus diesen Dateien. Prüfen Sie vor der Weitergabe, ob Sie interne Rechnerdaten oder Pfade teilen möchten.
+
+### Nach dem Abbruch bei 6 oder 9 Prozent
+
+1. Schließen Sie laufende Aufnahmen und die alten KienzleDoku-Fenster. Öffnen Sie das neue Setup im **ursprünglichen Windows-Konto**. Lassen Sie die alte Installation, die WSL-Registrierung und alle VHDX-Dateien bestehen. Eine Deinstallation oder manuelle Änderung der Rechte ist nicht erforderlich.
+2. Wählen Sie den bisherigen Zielordner und den Commander aus. Übernehmen Sie gegebenenfalls die letzte Auswahl, prüfen Sie Modelle, Dienste und Netzwerk und bestätigen Sie die Administratorabfrage. Das Setup hält die alte WSL-Quelle beim Kopieren gegen Schreibzugriffe gesperrt.
+3. **Bei der früheren Prüfsummenmeldung** prüft das Setup eine zurückgebliebene Kopie und verwendet sie bei Übereinstimmung weiter. Für eine neue Kopie muss Platz für die virtuelle Festplatte und 6 GB Reserve frei sein. Ungeklärte Dateien bleiben erhalten und belegen weiter Speicherplatz.
+4. **Bei der früheren Meldung E_ACCESSDENIED** prüft das Setup die Zuordnung im Dienstkonto und die Rechte an der Zielplatte. Eine nachweislich ungenutzte, veraltete Kopie bleibt bei der erneuten Übernahme als `recovery-….vhdx` erhalten. Eine bereits eingebundene Platte kann vom Original abweichen. Bei unklarer Zuordnung beide Stände bewahren und die Diagnose-ZIP über den Assistenten speichern.
+5. Prüfen Sie nach Abschluss die lokale Verbindung und gegebenenfalls die gewählte Netzwerkadresse. Starten Sie danach Windows neu und testen Sie den Server von einem Arbeitsplatz vor der ersten Anmeldung.
+
+**Rückfall bei Abbruch.** Lief der alte Commander vor dem Versuch, startet ihn das Setup nach Möglichkeit wieder, sobald der neue Dienst sicher inaktiv ist. Prüfen Sie in der Windows-Diensteverwaltung den Dienst „KienzleDoku Server“. Nur wenn er fehlt oder beendet ist und nicht automatisch startet, die frühere Installation im ursprünglichen Konto verwenden. Bei einer unklaren Zuordnung oder neuen Daten auf dem Dienstserver zuerst die Stände klären. Niemals beide Server parallel starten. Die ursprüngliche WSL-Platte bleibt im bisherigen Konto registriert. Die Einstellungen liegen zusätzlich unter `%LOCALAPPDATA%\kienzledoku-server\Sicherung-…`.
+
+#### Prüfschritte für die Windows-Administration
+
+Beide Ausgangslagen getrennt an einer gesicherten Testinstallation prüfen. Für den 6-Prozent-Fall die unvollständige Kopie bestehen lassen. Für den 9-Prozent-Fall die vorhandene Zielplatte und die letzte Dienstfehlermeldung beibehalten. Nach dem Wiederholen jeweils Folgendes prüfen.
+
+- In den erweiterten Sicherheitseinstellungen der Zielplatte `C:\kienzledoku\WSL\ext4.vhdx` muss bei einer Migration KDService Eigentümer sein. „Effektiver Zugriff“ für das lokale Konto muss Ändern und Berechtigungen ändern erlauben. SYSTEM und Administratoren behalten Vollzugriff. An der Originalplatte keine Rechte ändern.
+- Der Dienst muss unter dem lokalen Konto KDService laufen. In der Diagnose enthält `WSL-Migration.json` die Angaben zur Kopie, Registrierung, WSL-Version und zu den geprüften Rechten. `imported` bedeutet eine neue Registrierung, `existing` die Wiederverwendung einer passenden Registrierung. Die Liste im normalen Windows-Konto zeigt den Bestand des Dienstkontos nicht.
+- Unter `Logs\service.json` im Installationsordner müssen der aktuelle Auftrag und die Bereitschaft bestätigt sein. Prüfen Sie Commander, gewählte Fachdienste und den Modellbestand. Nach einem Neustart ohne Anmeldung die Erreichbarkeit erneut prüfen. Bei rein lokaler Freigabe den automatischen Start nach der Anmeldung anhand des Dienstprotokolls nachvollziehen.
+
+### Funktionen seit 2.2.0
+
+Aktualisieren Sie den Commander und alle Arbeitsplätze mit Record gemeinsam auf 2.2.3.
+
+- **Whisper-Vorlauf für Deutsch** bestimmt, wie viel vorheriges Audio die Spracherkennung am Blockanfang erneut hört. Bei einem Commander mit Spracherkennung können Sie 0,7, 2, 4, 6 oder 8 Sekunden wählen. Neuinstallationen verwenden 4 Sekunden. Ein vorhandener Wert bleibt erhalten. Mehrsprachige Aufnahmen und ältere Commander ohne diese Angabe verwenden 0,7 Sekunden.
+- **Dosierungen** prüft Record lokal auf mögliche Erkennungsfehler. Der Text bleibt unverändert, bis Sie einen Vorschlag bestätigen oder über den Stift eine eigene Korrektur übernehmen. Mit „Original lassen“ behalten Sie den Wortlaut. Mit „Rückgängig“ öffnen Sie die Entscheidung erneut. Die beiden Standardvorlagen enthalten keine automatische Dosierungskorrektur mehr. Eigene Vorlagen bleiben erhalten.
+- **Sozialanamnese** ist direkt nach „Anamnese“ wählbar und anfangs ausgeschaltet. Ihre bisherige Feldauswahl bleibt erhalten. Bei strukturierter Übernahme schreibt Record nur bei Auswahl und vorhandenem Text einen Freitext mit dem Kürzel SOZ. Sonografie verwendet weiterhin SON. Im Einzelblock bleibt Ihr gewähltes Kürzel erhalten.
+- **OCR 4.1.2 und Datenpflege 1.1.1** sind enthalten. Bei Datenpflege bleibt die IP-Beschränkung der iPad-Verwaltung optional. Das Protokoll bleibt `datenpflege/1.1`.
 
 ### In fünf Schritten zur Einrichtung
 
@@ -12,7 +62,7 @@
 
 ### Profil und Wiederaufnahme
 
-„Profil speichern“ erzeugt eine JSON-Datei mit den gewählten Rollen, Adressen, dem CDN-Port und der Downloadoption. „Profil laden“ übernimmt diese Auswahl auf einem anderen Rechner. Prüfen Sie dort die lokalen Netzwerkadressen. Die lokale Wiederaufnahme nach einem unterbrochenen Installationsversuch verwendet dieselbe eingeschränkte Auswahl. Sie umfasst keine Token, Pins, Schlüsselpfade, Löschaufträge, individuellen Gerätezuordnungen oder GPU-Daten. Erneut benötigte Zugänge und Zuordnungen eingeben. Das Profil enthält Netzadressen und gehört in die Praxis.
+„Profil speichern“ erzeugt eine JSON-Datei mit den gewählten Rollen, Adressen, dem CDN-Port und der Downloadoption. Je nach Commander-Rolle werden auch Whisper-Vorlauf und lokale Dokumentationsfelder gespeichert. Profile aus 2.1 bleiben lesbar. „Profil laden“ übernimmt diese Auswahl auf einem anderen Rechner. Prüfen Sie dort die lokalen Netzwerkadressen. Die lokale Wiederaufnahme nach einem unterbrochenen Installationsversuch verwendet dieselbe eingeschränkte Auswahl. Sie umfasst keine Vorlagentexte, Token, Pins, Schlüsselpfade, Löschaufträge, individuellen Gerätezuordnungen oder GPU-Daten. Erneut benötigte Zugänge und Zuordnungen eingeben. Das Profil enthält Netzadressen und gehört in die Praxis.
 
 ### Wenn die Installation unterbrochen wird
 
@@ -28,15 +78,15 @@ Das Setup prüft die HTTP-Antwort lokal und über die gewählte IPv4-Adresse ohn
 
 Nach einer fehlgeschlagenen Firewallprüfung kann der ausschließlich lokal konfigurierte Commander bei einer Ersteinrichtung weiterlaufen. Dafür muss das Setup alle neuen Regeln nachweislich zurückgenommen haben. Es prüft außerdem die Windows-Firewallprofile und die lokale Erreichbarkeit. Die Freigabe und der automatische Start bleiben in diesem Fall offen. Wählen Sie nach Klärung der Meldung „Schritt erneut versuchen“. Bei einer bestehenden Installation oder einer unsicheren Rücknahme kann ein Neustart des Dienstes erforderlich sein.
 
-„Diagnose speichern …“ öffnet den Windows-Dialog zur Wahl von Ordner und Dateiname. Die Datei `Firewall.json` im ZIP zeigt für geprüfte Regeln den Dienstport, die Windows- oder Hyper-V-Firewall, das Ergebnis und die gemeldeten Statuswerte. Die ZIP-Datei enthält ausgewählte Schritte, Fehlercodes und technische Prüfwerte. Rohprotokolle, Patientendaten, Zugangsdaten und freie Eingaben werden nicht übernommen. Sie entscheiden selbst über die Weitergabe.
+„Diagnose speichern …“ öffnet den Windows-Dialog zur Wahl von Ordner und Dateiname. Die Datei `Firewall.json` im ZIP zeigt für geprüfte Regeln den Dienstport, die Windows- oder Hyper-V-Firewall, das Ergebnis und die gemeldeten Statuswerte. Die ZIP-Datei enthält ausgewählte Schritte, Fehlercodes und technische Prüfwerte. Der Installer filtert Zugangsdaten bereits beim Schreiben der Protokolle und erneut beim Export. Die ZIP enthält die bereinigten Protokolle, keine Token- oder Konfigurationsdateien. Von KI-Diensten werden nur festgelegte technische Fehlerkategorien und Statuscodes übernommen. Sie entscheiden selbst über die Weitergabe.
 
-## Einrichtung und Umstieg auf 2.1.6
+## Einrichtung und Umstieg auf 2.2.3
 
 Öffnen Sie das Setup im Windows-Konto des Arbeitsplatzes. Wählen Sie Arbeitsplatz, Server oder beide. Bestätigen Sie den administrativen Schritt erst nach der Prüfung der Zusammenfassung. Die Serverinstallation benötigt WSL2. Für den reinen Arbeitsplatz werden weder WSL noch die NVIDIA-Laufzeit eingerichtet.
 
 ### Nach einer unterbrochenen Systemeinrichtung oder LAN-Prüfung
 
-Starten Sie das Setup 2.1.6 im bisherigen Windows-Konto und wählen Sie die gewünschten Fachdienste erneut. Bestätigen Sie den administrativen Schritt. Lassen Sie vorhandene Firewallregeln und die WSL-Installation bestehen.
+Starten Sie das Setup 2.2.3 im bisherigen Windows-Konto und wählen Sie die gewünschten Fachdienste erneut. Bestätigen Sie den administrativen Schritt. Lassen Sie vorhandene Firewallregeln und die WSL-Installation bestehen.
 
 Für OCR, Datenpflege, Befundwand und SumUp prüft das Setup die lokalen Windows- und Hyper-V-Regeln vor einer Änderung. Es legt fehlende Regeln an und aktualisiert geänderte IP-Adressen oder Subnetze. Nach dem Start prüft es die wirksamen Regeln für die ausgewählten TCP-Ports (standardmäßig 8443 bis 8446). Neue Hyper-V-Regeln heißen `KienzleDoku-WSL-HV-<Port>`. Passende ältere Regeln bleiben erhalten.
 
@@ -62,16 +112,16 @@ Der Dienst `KienzleDoku` verwendet das lokale Konto `KDService`. Windows startet
 
 Der Standardpfad ist `C:\kienzledoku`. Bei der Ersteinrichtung ist auch ein anderes lokales Laufwerk möglich. Verwenden Sie für Updates den bisherigen Pfad. `Server` enthält die Programmdateien, `WSL` die virtuelle Festplatte, `Config` die geschützten Einstellungen, `Modelle` das Downloadarchiv, `Logs` die Protokolle und `Temp` die Zwischenablage.
 
-Für den Wechsel von 1.x das Konto der bisherigen Serverinstallation verwenden. Alle laufenden Aufnahmen abschließen. Für die Kopie der bisherigen virtuellen Festplatte wird vorübergehend zusätzlicher Platz benötigt. Das Setup beendet den bisherigen Server und prüft die Kopie per SHA-256. Die ursprüngliche WSL-Registrierung bleibt als Reserve erhalten. Die neue Registrierung gehört dem Dienstkonto. `wsl --list` im Arbeitsplatzkonto zeigt dessen Registrierung nicht an. Niemals beide Server gleichzeitig starten. Bei abgebrochener Migration zuerst den Dienststatus prüfen. Ist der neue Dienst inaktiv, lässt sich die alte Installation im ursprünglichen Konto starten. Kopien der Einstellungen stehen unter `%LOCALAPPDATA%\kienzledoku-server\Sicherung-…` bereit.
+Für den Wechsel von 1.x das Konto der bisherigen Serverinstallation verwenden. Alle laufenden Aufnahmen abschließen. Für die Kopie der bisherigen virtuellen Festplatte wird vorübergehend zusätzlicher Platz benötigt. Das Setup beendet den bisherigen Server und prüft die Kopie per SHA-256. Die ursprüngliche WSL-Registrierung bleibt als Reserve erhalten. Die neue Registrierung gehört dem Dienstkonto. `wsl --list` im Arbeitsplatzkonto zeigt dessen Registrierung nicht an. Niemals beide Server gleichzeitig starten. Für den Rückfall gelten die Prüfschritte am Anfang dieser Anleitung. Kopien der Einstellungen stehen unter `%LOCALAPPDATA%\kienzledoku-server\Sicherung-…` bereit.
 
-**Modelle nur in WSL behalten** überträgt neue Downloads einzeln und entfernt jeweils nur den eigenen Download nach bestätigter SHA-256-Prüfung. Bei der zweiten Option bleiben neue Dateien zusätzlich im gewählten Modellordner. Bereits vorhandene Archive werden als Quellen verwendet und bleiben erhalten. Bei einer erforderlichen Windows-Aktualisierung nach dem Neustart dieselbe Setup-EXE erneut öffnen.
+Bei einer Neueinrichtung bleiben neue Downloads standardmäßig unter `C:\kienzledoku\Modelle` erhalten. Bei einem anderen Installationslaufwerk liegt das Archiv dort im Ordner `Modelle`. So können Sie die Dateien bei einer Neuinstallation wiederverwenden. Der zusätzliche Platzbedarf wird berücksichtigt. Eine gespeicherte Auswahl bleibt bei einem Update oder einer Wiederaufnahme erhalten. Unter **Neue Modelldownloads** können Sie **Neue Downloads nach Übernahme nur in WSL behalten** wählen. Dann entfernt der Installer nur den eigenen neuen Download nach bestätigter SHA-256-Prüfung in WSL. Bereits vorhandene Archive werden als Quellen verwendet und bleiben erhalten. Bei einer erforderlichen Windows-Aktualisierung nach dem Neustart dieselbe Setup-EXE erneut öffnen.
 
 ### Fachmodule
 
 Am Arbeitsplatz die HTTPS-Adresse des jeweiligen Servers eingeben. Lokale Fachdienste verwenden die gewählte Praxis-IP und benötigen Windows 11 ab 22H2 mit aktuellem WSL2 und gespiegeltem Netzwerk. Die Komponenten lassen sich ohne lokalen Commander wählen.
 
-- OCR 4.1.1 verwendet Port 8443. Bei Neuinstallation gilt die Einzelbestätigung vor dem Schreiben in die Akte. Für eine reine Leseinstallation ist `{"server":{"ocr":{"writeEnabled":false}}}` möglich. Bei Updates bleibt die Betriebsart ohne explizite Änderung erhalten.
-- Richten Sie zuerst den Datenpflege-Server 1.1.0 unter Linux bzw. in WSL2 ein. Standard ist HTTPS auf Port 8444. Ein eigener konfigurierter Port bleibt erhalten. Bei der Neueinrichtung ist die IP-Beschränkung für die iPad-Verwaltung ausgeschaltet. **Alle Rechner mit Zugriff auf den Datenpflege-Dienst können dann ohne PIN praxisweit iPads hinzufügen oder löschen.** Bei einem Update bleibt die bisherige Auswahl voreingestellt. Zum Aufheben einer bisherigen Beschränkung, etwa auf `127.0.0.1/32`, entfernen Sie den Haken und prüfen die Zusammenfassung.
+- OCR 4.1.2 verwendet Port 8443. Bei Neuinstallation gilt die Einzelbestätigung vor dem Schreiben in die Akte. Für eine reine Leseinstallation ist `{"server":{"ocr":{"writeEnabled":false}}}` möglich. Bei Updates bleibt die Betriebsart ohne explizite Änderung erhalten.
+- Richten Sie zuerst den Datenpflege-Server 1.1.1 unter Linux bzw. in WSL2 ein. Standard ist HTTPS auf Port 8444. Ein eigener konfigurierter Port bleibt erhalten. Bei der Neueinrichtung ist die IP-Beschränkung für die iPad-Verwaltung ausgeschaltet. **Alle Rechner mit Zugriff auf den Datenpflege-Dienst können dann ohne PIN praxisweit iPads hinzufügen oder löschen.** Bei einem Update bleibt die bisherige Auswahl voreingestellt. Zum Aufheben einer bisherigen Beschränkung, etwa auf `127.0.0.1/32`, entfernen Sie den Haken und prüfen die Zusammenfassung.
 - Für eine Beschränkung der iPad-Verwaltung wählen Sie die Option auf dem Server. Geben Sie einzelne feste oder per DHCP reservierte IPv4-Adressen oder ganze Netze durch Komma getrennt ein. Aus `192.168.3.92/24` wird automatisch `192.168.3.0/24`. Ohne Präfix gilt die Freigabe nur für die einzelne Adresse. Prüfen Sie die berechneten Netze vor dem Start. Die Option gilt nur für `/devices.php` und `/pairing.php`. HTTPS, die Firewall und die T2med-Prüfung beim Patientenstart bleiben bestehen.
 - Am Arbeitsplatz genügt die HTTPS-Adresse des Servers, bei Bedarf mit CA-Zertifikat oder separat geprüftem Zertifikatsfingerabdruck. Arbeitsplatzkennung, Schlüsseldatei, Geräteliste und PIN müssen Sie im Installer nicht eintragen. Verwalten Sie iPads und das Standardgerät in Connect 2.2.0. Vorhandene Zuordnungen und Zertifikate bleiben beim Rollenwechsel erhalten. Bei einem inkompatiblen Altformat richten Sie die Zuordnung in Connect neu ein. Lassen Sie alte Dateien bestehen.
 - Befundwand 1.6.4 verwendet einen eigenen Apache-Dienst in WSL. HTTPS läuft auf der gewählten IPv4-Adresse an Port 8445. Der interne Dienst lauscht standardmäßig auf `127.0.0.1:18765`. Prüfen Sie das vorgeschlagene Praxisnetz. Die Ports 80 und 443 bleiben anderen Webservern überlassen.
@@ -83,12 +133,12 @@ Unter „Weitere Moduleinstellungen“ sind Beispiele für die ausgewählten Rol
 
 ## Technischer Hintergrund zum bisherigen Einzelinstaller
 
-Für den automatischen Dienst in 2.1.6 gilt die obige Anleitung. Die folgenden Hinweise zur benutzerbezogenen Steuerung und zum Download beziehen sich auf den bisherigen Einzelinstaller.
+Für den automatischen Dienst in 2.2.3 gilt die obige Anleitung. Die folgenden Hinweise zur benutzerbezogenen Steuerung und zum Download beziehen sich auf den bisherigen Einzelinstaller.
 
-﻿# kienzledoku Serverkomponenten 2.1.6
+﻿# kienzledoku Serverkomponenten 2.2.3
 
-Die Serverkomponenten gehören jetzt zur gemeinsamen Version **2.1.6**. Unter
-Windows das gemeinsame `kienzledoku-2.1.6-windows-x64-setup.exe` öffnen und
+Die Serverkomponenten gehören jetzt zur gemeinsamen Version **2.2.3**. Unter
+Windows das gemeinsame `kienzledoku-2.2.3-windows-x64-setup.exe` öffnen und
 Server oder Client und Server wählen. Es richtet eine eigene Ubuntu-24.04-WSL2-
 Umgebung mit Whisper large-v3, pyannote Community-1, llama.cpp und Commander ein.
 Die vorherige separate Serverausgabe hieß 1.13; sie bleibt unverändert erhalten.
@@ -101,7 +151,7 @@ enthalten; öffentliche Quellen enthalten kein produktives Schlüsselmaterial.
 
 ## Start
 
-`kienzledoku-2.1.6-windows-x64-setup.exe` unter Windows 11 x64 öffnen.
+`kienzledoku-2.2.3-windows-x64-setup.exe` unter Windows 11 x64 öffnen.
 Alternativ das gleichnamige ZIP entpacken und die EXE darin starten.
 Der Assistent nutzt Windows PowerShell 5.1 und Windows Forms; Python muss auf
 Windows nicht vorinstalliert sein. Das Setup ist nicht digital signiert.
@@ -599,7 +649,7 @@ der neuen Windows-Steuerung nicht. Nicht alle Windows-Versionen sind praktisch g
 
 Die integrierte Abschlussprüfung verarbeitet synthetische Sprache durch ASR,
 Sprechertrennung und jedes ausgewählte LLM, prüft Rückkehr und Objektidentität,
-Tokenpflicht sowie langen Kontext. Ein stiller Modellfallback gilt dabei als
+Tokenpflicht und Speicherzustand. Ein stiller Modellfallback gilt dabei als
 Fehler. Bei abgewählter Abschlussprüfung wird keine erfolgreiche Inferenzprüfung
 behauptet. Protokolle und Ergebnisse befinden sich unter
 `%LOCALAPPDATA%\kienzledoku-server` und in WSL unter `/var/lib/kienzledoku-server`.
@@ -647,7 +697,7 @@ Windows. Unter Linux meldet es ausdrücklich SKIP und zählt nicht als bestanden
 Unter Windows PowerShell 5.1 kann es mit `powershell.exe -NoProfile -File
 tests\test_private_files.ps1 -RequireWindows` ohne Administratorrechte ausgeführt werden.
 
-## Modellwechsel und KienzleBench in Version 2.1.6
+## Modellwechsel und KienzleBench in Version 2.2.3
 
 In Record können Sie für eine neue Zusammenfassung eines vorhandenen Transkripts ein installiertes Modell wählen. Das resident konfigurierte Modell ist vorausgewählt. Bei der automatischen Speicherstrategie gibt der Commander zuerst das bisherige LLM frei. Auf der Ziel-GPU vergleicht er den freien Speicher mit dem gemessenen Bedarf des neuen Modells plus 1.024 MiB. Alternativ können Sie beim Modellwechsel die Audio-Modelle jedes Mal gemäß ihrer Betriebsart entladen lassen.
 

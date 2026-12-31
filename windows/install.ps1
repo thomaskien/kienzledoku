@@ -84,4 +84,4 @@ if (!$NoOpen) {
         throw 'Servereinrichtung wurde abgebrochen oder konnte nicht gestartet werden. Vorhandene Einstellungen bleiben erhalten. Bitte dieses Setup erneut ausfuehren.'
     }
 }
-Write-Host 'kienzledoku record 2.1.6 installiert. Einstellungen und Betriebsart bleiben bei Updates erhalten.'
+Write-Host 'kienzledoku record 2.2.3 installiert. Einstellungen und Betriebsart bleiben bei Updates erhalten.'

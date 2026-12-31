@@ -92,6 +92,37 @@ class LeadContextTests(unittest.TestCase):
         self.assertLessEqual(max(length for length, _ in long_sent), 30)
         self.assertEqual(8., long['segmentation']['lead_context_seconds'])
 
+    def test_audio_length_and_transcript_for_all_presets(self):
+        talk = numbered(range(47))
+        for lead in (.7, 2., 4., 6., 8.):
+            with self.subTest(lead=lead):
+                payload, sent = self.record(talk, lead_context_seconds=lead)
+                core = payload['blocks'][1]
+                expected = core['core_end'] - core['core_start'] + lead + .7
+                self.assertAlmostEqual(expected, sent[1][0], places=3)
+                self.assertEqual(' '.join(map(str, range(47))), payload['transcript'])
+
+    def test_record_uses_commander_and_legacy_settings(self):
+        from kienzledoku_commander_client import CommanderClient, CommanderRequestError
+        with tempfile.TemporaryDirectory() as directory:
+            manager = speech.SpeechRecognitionManager(directory)
+            manager.commander = client = CommanderClient('http://127.0.0.1:8185')
+            config = dict(prompt='Test', prompt_template='Test', fields=['anamnese'])
+            for lead in (700, 2000, 4000, 6000, 8000, None):
+                reply = dict(config, asr_lead_ms=lead) if lead else config
+                with mock.patch.object(client, 'request', return_value=reply):
+                    manager.load_documentation_settings()
+                args = manager._recording_args()
+                self.assertEqual((lead or 700)/1000, args.lead_context_seconds)
+                self.assertEqual(.7, args.context_seconds)
+            for bad in (True, '4000', 4000., 0, 1, 9000):
+                with mock.patch.object(client, 'request', return_value=dict(config, asr_lead_ms=bad)):
+                    with self.assertRaises(RuntimeError):
+                        manager.load_documentation_settings()
+            with mock.patch.object(client, 'request', side_effect=CommanderRequestError('legacy', status=404)):
+                manager.load_documentation_settings()
+            self.assertEqual(.7, manager._recording_args().lead_context_seconds)
+
     def test_multilingual_keeps_short_lead(self):
         short, short_sent = self.record(self.TALK, lead_context_seconds=.7, audio_controls=AudioControls(False, -50, True))
         long, long_sent = self.record(self.TALK, audio_controls=AudioControls(False, -50, True))
@@ -132,10 +163,10 @@ class LeadContextTests(unittest.TestCase):
         del args.lead_context_seconds
         self.assertAlmostEqual(39.3, asr.lead_start(args, 40., 60.))
 
-    def test_record_uses_eight_seconds(self):
+    def test_record_uses_four_seconds_by_default(self):
         with tempfile.TemporaryDirectory() as directory:
             args = speech.SpeechRecognitionManager(directory)._recording_args()
-        self.assertEqual((.7, 8.), (args.context_seconds, args.lead_context_seconds))
+        self.assertEqual((.7, 4.), (args.context_seconds, args.lead_context_seconds))
         self.assertLessEqual(args.lead_context_seconds + args.max_block_seconds + args.context_seconds, asr.ASR_WINDOW_SECONDS)
 
 

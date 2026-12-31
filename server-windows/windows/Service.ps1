@@ -6,23 +6,20 @@ $stop=Join-Path $base 'Temp\stop.request'
 $install=Join-Path $base 'Config\setup.request'
 $ready=Join-Path $base 'Logs\service.json'
 $keeper=$null
+$setup=$false
+$script:Cfg=$null
+$script:KdOwnMount=$false
 $boot=[guid]::NewGuid().ToString('N')
 try {
     Write-Output 'Starting KienzleDoku'
     . (Join-Path $PSScriptRoot 'Engine.ps1') -ConfigPath $configFile -Action Service
     $setup=Test-Path -LiteralPath $install
-    if($setup){
-        $image=Join-Path $base 'WSL\ext4.vhdx'
-        if('kienzledoku-server' -notin @(Registered-Distros) -and (Test-Path -LiteralPath $image)){
-            Progress 'migration' 'Gesicherte WSL-Installation unter dem Dienstkonto registrieren.' 5
-            Invoke-WslManagement @('--import-in-place','kienzledoku-server',$image)
-        }
-        Ensure-Wsl
-    }
+    . (Join-Path $PSScriptRoot 'Migration.ps1')
+    Initialize-KdServiceDisk $base $script:Cfg $setup $stop
     $owned=Get-OwnDistroDirectory
-    if(!$owned -or [IO.Path]::GetFullPath($owned).TrimEnd('\') -ne (Join-Path $base 'WSL')){throw 'Falsche WSL-Registrierung im Dienstkonto.'}
+    if(!$owned -or [IO.Path]::GetFullPath($owned).TrimEnd('\') -ne (Get-KdWslDirectory $base $script:Cfg)){throw 'Falsche WSL-Registrierung im Dienstkonto.'}
     Wsl @('test','-f','/etc/kienzledoku-server/windows-installer-owned')
-    $keeper=Start-Process -FilePath (Get-WslExecutable) -ArgumentList '--distribution kienzledoku-server --user root --exec /bin/sleep infinity' -NoNewWindow -PassThru
+    $keeper=Start-Process -FilePath (Get-WslExecutable) -ArgumentList "--distribution $script:KdDistro --user root --exec /bin/sleep infinity" -NoNewWindow -PassThru
     # Apply reviewed TLS pins before any lengthy model downloads.
     if($setup -and $script:Cfg.ConfigureModules){
         Progress 'modules' 'Fachdienste mit Connect einrichten und prüfen.' 7
@@ -66,7 +63,15 @@ try {
         Write-Json (Join-Path $base 'Logs\models.json') ($inv|ConvertFrom-Json)
     }
     if($keeper.HasExited){throw 'WSL-Sitzung wurde vorzeitig beendet.'}
-    if($setup){Remove-Item -LiteralPath $install -Force}
+    if($setup){
+        if([IO.File]::ReadAllText($install).Trim() -ne $script:Cfg.AdminRetryId -or
+           !(Get-KdRegistration (Join-Path $owned 'ext4.vhdx') -DistroName $script:KdDistro)){throw 'Dienstauftrag oder WSL-Registrierung hat sich geändert.'}
+        if($script:Cfg.Commander){
+            $checkToken=([IO.File]::ReadAllText((Join-Path $base 'Config\client.token'))).Trim()
+            Assert-WindowsEndpoint '127.0.0.1' $checkToken
+        }
+        Remove-Item -LiteralPath $install -Force
+    }
     Progress 'ready' 'Windows-Dienst und ausgewählte Server sind bereit.' 96
     Write-Json $ready @{Ready=$true;Boot=$boot;Request=$script:Cfg.AdminRetryId}
     while(!(Test-Path -LiteralPath $stop)){
@@ -74,14 +79,29 @@ try {
     }
     Write-Json $ready @{Ready=$false;Boot=$boot;Message='Dienst wird angehalten.'}
 } catch {
-    $msg=$_.Exception.Message
-    [IO.File]::AppendAllText((Join-Path $base 'Logs\service.log'),((Get-Date -Format o)+' '+$msg+' '+$_.ScriptStackTrace+[Environment]::NewLine))
-    @{Ready=$false;Boot=$boot;Message=$msg}|ConvertTo-Json|Set-Content -LiteralPath $ready -Encoding UTF8
+    $msg='Dienstinitialisierung vor dem Start der Protokollierung fehlgeschlagen.'
+    $trace=''
+    if(Get-Command ConvertTo-KdLogText -CommandType Function -ErrorAction SilentlyContinue){
+        $msg=ConvertTo-KdLogText $_.Exception.Message
+        $trace=ConvertTo-KdLogText $_.ScriptStackTrace
+    }
+    [IO.File]::AppendAllText((Join-Path $base 'Logs\service.log'),((Get-Date -Format o)+' '+$msg+' '+$trace+[Environment]::NewLine))
+    $failedId=if($script:Cfg -and $script:Cfg.PSObject.Properties['AdminRetryId']){$script:Cfg.AdminRetryId}else{''}
+    Write-Json $ready @{Ready=$false;Boot=$boot;Request=$failedId;Message=$msg}
     exit 1
 } finally {
-    if($keeper){
-        if($script:Cfg.Commander){try{Wsl @('python3','/opt/kienzledoku-server/installer/control.py','stop')}catch{}}
-        try{Invoke-WslManagement @('--terminate','kienzledoku-server')}catch{}
-        $keeper.Dispose()
+    if($keeper -or $script:KdOwnMount){
+        if($keeper -and $script:Cfg.Commander){try{Wsl @('python3','/opt/kienzledoku-server/installer/control.py','stop')}catch{}}
+        try{Invoke-WslManagement @('--terminate',$script:KdDistro)}catch{}
+        if($keeper){$keeper.Dispose()}
+    }
+    if($setup -and $script:Cfg -and $script:Cfg.PSObject.Properties['DiskPlan221'] -and $script:Cfg.DiskPlan221 -eq 'migrate'){
+        try{
+            $status=Invoke-WslManagement @('--list','--running','--quiet') -Result
+            $names=@($status.Output.Replace([string][char]0,'') -split '\r?\n' | ForEach-Object {$_.Trim()})
+            if($status.ExitCode -eq 0 -and $script:KdDistro -notin $names){
+                Write-Json (Join-Path $base 'Logs\migration-inactive.json') @{Request=$script:Cfg.AdminRetryId;Boot=$boot;Stopped=$true}
+            }
+        }catch{}
     }
 }

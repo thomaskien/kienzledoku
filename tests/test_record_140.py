@@ -118,10 +118,10 @@ class Record140Tests(unittest.TestCase):
             ALL_DOC, 'structured', 'KI', DOCUMENT_FIELDS)
         self.assertEqual(list(DOCUMENT_FIELDS), [name.lower() for name, _ in resources])
         codes = {label: resource.get('extension', [{}])[0].get('valueString')
-                 for label, resource in resources if label in ('EKG', 'Sonografie', 'Notiz')}
-        self.assertEqual({'EKG': 'EKG', 'Sonografie': 'SON', 'Notiz': 'NOT'}, codes)
+                 for label, resource in resources if label in ('Sozialanamnese', 'EKG', 'Sonografie', 'Notiz')}
+        self.assertEqual({'Sozialanamnese': 'SOZ', 'EKG': 'EKG', 'Sonografie': 'SON', 'Notiz': 'NOT'}, codes)
         bundle = client.build_transaction_bundle([item for _label, item in resources])
-        self.assertEqual(7, len(bundle['entry']))
+        self.assertEqual(8, len(bundle['entry']))
 
     def test_second_process_is_blocked_and_patient_identity_stays_in_ram(self):
         with tempfile.TemporaryDirectory() as directory:

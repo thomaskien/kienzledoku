@@ -4,6 +4,7 @@ import argparse
 import ipaddress
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -40,7 +41,7 @@ def wsl_listener(cfg, address, path=Path('/run/kienzledoku-wsl-lan.env')):
 
 
 def execute(action, wsl_lan=None):
-    if os.geteuid()!=0 or os.environ.get('WSL_DISTRO_NAME') not in (None,'kienzledoku-server'):
+    if os.geteuid()!=0 or ('WSL_DISTRO_NAME' in os.environ and not re.fullmatch(r'kienzledoku-server(?:-[0-9a-f]{32})?', os.environ.get('WSL_DISTRO_NAME', ''))):
         raise ValueError('Nur als root auf dem nativen Server oder in kienzledoku-server ausführen.')
     if action=='start':
         cfg=json.loads((STATE/'windows-config.json').read_text())

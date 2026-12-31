@@ -1,6 +1,7 @@
 """Run the pinned Linux module transactions in the service distribution."""
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -86,9 +87,32 @@ def transaction(root, request, secrets, approved):
     # Only the Windows review page may authorize the specific planned module set.
     # Do not implicitly approve replacing unmanaged Connect or device keys.
     program = """
-import sys, json, os
+import sys, json, os, subprocess
 sys.path.insert(0, sys.argv[1])
 from installer import linux_system as system
+# The bundled system.connect drops stderr. Keep the same stdin, revision
+# checks and strict response parser. Only these literal messages may escape.
+def connect(args, request=None):
+    p = subprocess.run([system.CONNECT, *args], capture_output=True,
+        input=json.dumps(request).encode() if request is not None else b'')
+    if p.returncode:
+        known = (
+            'Die Zertifikatsprüfung ist nicht mehr aktuell. Bitte Verbindung erneut prüfen.',
+            'Die Konfiguration wurde inzwischen geändert. Bitte neu laden.',
+            'Konfiguration wird gerade bearbeitet. Bitte später erneut versuchen.',
+            'Keine Schreibrechte im Konfigurationsordner. Administratorrechte prüfen.',
+            'Konfiguration kann nicht gespeichert werden.',
+            'Speichern der Systemkonfiguration fehlgeschlagen.',
+            'Ungültige kienzledoku.toml. Schema 2 und Abschnittsnamen prüfen.',
+            'Systemkonfiguration ist nicht lesbar.',
+            'Temporäre Datei konnte nicht erstellt werden.',
+            'Ungültige Suite-Einstellungen.',
+            'Doppelte oder unvollständige Rolle.',
+        )
+        reason = next((msg for msg in known if msg.encode() in p.stderr), '')
+        raise ValueError(f'Connect in WSL • {args[0]} fehlgeschlagen (Connect-Exitcode {p.returncode}). {reason}')
+    return system.strict(p.stdout) if request is not None else p.stdout.decode().strip()
+system.connect = connect
 system.tty_confirm = lambda question: question == 'Diesen Modulplan ausführen?'
 secrets = json.loads(os.environ.pop('KD_SUMUP_INPUT'))
 def get(prompt):
@@ -102,12 +126,17 @@ system.main()
     msg = dict(plan=p, id='kd'+uuid.uuid4().hex[:24],
                inventoryHash=suite.sha(json.dumps(suite.read_inventory(), sort_keys=True).encode()),
                configHash=revision)
-    subprocess.run([suite.PY, '-I', '-B', '-c', program, str(target)], check=True,
-                   env=dict(os.environ, KD_SUMUP_INPUT=json.dumps(secrets)), input=json.dumps(msg).encode())
+    try:
+        subprocess.run([suite.PY, '-I', '-B', '-c', program, str(target)], check=True,
+                       env=dict(os.environ, KD_SUMUP_INPUT=json.dumps(secrets)), input=json.dumps(msg).encode())
+    except subprocess.CalledProcessError as exc:
+        # Keep the actual cause in the last lines of the service log. Printing
+        # the Python command would hide it and include unrelated error strings.
+        raise SystemExit(f'WSL-Modulschritt beendet (Exitcode {exc.returncode}).') from None
 
 
 if __name__ == '__main__':
-    if os.geteuid() or os.environ.get('WSL_DISTRO_NAME') != 'kienzledoku-server':
+    if os.geteuid() or not re.fullmatch(r'kienzledoku-server(?:-[0-9a-f]{32})?', os.environ.get('WSL_DISTRO_NAME', '')):
         raise SystemExit('Nur im Windows-Dienst ausführen.')
     apply(Path(sys.argv[1]), json.loads(Path(sys.argv[2]).read_text(encoding='utf-8-sig')),
           json.loads(Path(sys.argv[3]).read_text(encoding='utf-8-sig')))

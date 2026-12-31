@@ -1,6 +1,7 @@
 """Verify the WSL side of each managed download before allowing Windows cleanup."""
 import hashlib
 import os
+import re
 from pathlib import Path
 import shutil
 import sys
@@ -27,6 +28,6 @@ def transfer(root, relative, source, expected):
 
 
 if __name__ == '__main__':
-    if os.getenv('WSL_DISTRO_NAME') != 'kienzledoku-server' or not Path('/etc/kienzledoku-server/windows-installer-owned').is_file():
+    if not re.fullmatch(r'kienzledoku-server(?:-[0-9a-f]{32})?', os.environ.get('WSL_DISTRO_NAME', '')) or not Path('/etc/kienzledoku-server/windows-installer-owned').is_file():
         raise SystemExit('Falsche WSL-Instanz')
     print(transfer(Path('/opt/kienzledoku-server/models'), *sys.argv[1:]))

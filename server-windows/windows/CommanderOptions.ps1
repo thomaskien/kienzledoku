@@ -6,7 +6,7 @@ function Show-CommanderOptions($Models, $Previous) {
     $dialog.AutoScaleMode=[Windows.Forms.AutoScaleMode]::Dpi
     $dialog.AutoScroll=$true
     $dialog.Add_Shown({$limit=[Windows.Forms.Screen]::FromControl($dialog).WorkingArea.Height-60;if($dialog.Height -gt $limit){$dialog.Height=$limit}})
-    $fields=[ordered]@{anamnese='Anamnese';befund='Befund';ekg='EKG';sonografie='Sonografie';therapie='Therapie';prozedere='Prozedere';notiz='Notiz (NOT)'}
+    $fields=[ordered]@{anamnese='Anamnese';sozialanamnese='Sozialanamnese (SOZ)';befund='Befund';ekg='EKG';sonografie='Sonografie';therapie='Therapie';prozedere='Prozedere';notiz='Notiz (NOT)'}
     $selected=@('anamnese','befund','therapie','prozedere')
     if($Previous -and $Previous.PSObject.Properties['EnabledFields']){$selected=@($Previous.EnabledFields)}
     $null=Label $dialog 'Welche Dokumentationsfelder sollen verwendet werden?' 20 12 800

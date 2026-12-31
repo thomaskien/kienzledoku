@@ -7,9 +7,13 @@ param(
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'SafeLog.ps1')
 Import-Module (Join-Path $PSScriptRoot 'Core.psm1') -Force
 $script:InstallerVersion=Get-InstallerVersion
 $script:Cfg=Read-Json $ConfigPath
+Initialize-KdLogSecrets $script:Cfg
+$script:KdDistro='kienzledoku-server'
+if($Action -eq 'Service'){$script:KdDistro=Get-KdDistroName $script:Cfg}
 $script:Root=Split-Path -Parent $PSScriptRoot
 # Keep update helpers available after Install-App returns, including final cleanup.
 . (Join-Path $script:Root 'windows/Update.ps1')
@@ -38,11 +42,12 @@ Set-DownloadProgressHandler {param($name,$current,$total)
 Set-ModelVerificationMode $script:ModelOptions.VerifyModelFiles {param($message) Progress 'models' $message 12}
 
 function Log([string]$Message) {
-    if ($script:Token) { $Message=$Message.Replace($script:Token,'[Token ausgelassen]') }
+    $Message=ConvertTo-KdLogText $Message
     $line='[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Message
     Add-Content -LiteralPath $script:LogPath -Value $line -Encoding UTF8
 }
 function Progress([string]$Phase,[string]$Message,[int]$Percent) {
+    $Message=ConvertTo-KdLogText $Message
     $script:CurrentPhase=$Phase;$script:CurrentPercent=$Percent
     Log $Message
     Write-Json $script:ProgressPath @{ Phase=$Phase; Message=$Message; Percent=$Percent; Action=$Action; Finished=$false }
@@ -58,8 +63,11 @@ function Invoke-Native([string]$Exe,[string[]]$Arguments,[switch]$Capture,[switc
     $process=New-Object Diagnostics.Process;$process.StartInfo=$info
     $lines=New-Object 'Collections.Generic.List[string]'
     $recent=New-Object 'Collections.Generic.Queue[string]'
-    $command=$Exe+' '+(ConvertTo-NativeArguments $Arguments)
-    if($script:Token){$command=$command.Replace($script:Token,'[Token ausgelassen]')}
+    $display=$Arguments
+    if($Arguments -contains '-c' -and $Arguments -contains 'python3'){
+        $display=@('python3','-c','[internes Prüfprogramm]')
+    }
+    $command=ConvertTo-KdLogText ($Exe+' '+(ConvertTo-NativeArguments $display))
     $script:CurrentCommand=$command
     try{
         $null=$process.Start()
@@ -79,7 +87,8 @@ function Invoke-Native([string]$Exe,[string[]]$Arguments,[switch]$Capture,[switc
                             $lines.Add($line)
                             if($line.StartsWith('MODEL_CHECK:')){Progress 'models' $line.Substring(12) 10}
                         }else{
-                            Log $line;$recent.Enqueue($line);if($recent.Count -gt 15){$null=$recent.Dequeue()}
+                            $clean=ConvertTo-KdLogText $line
+                            Log $clean;$recent.Enqueue($clean);if($recent.Count -gt 15){$null=$recent.Dequeue()}
                         }
                         $reader=$process.StandardOutput;if($name -eq 'stderr'){$reader=$process.StandardError}
                         Set-Variable -Name $name -Value ($reader.ReadLineAsync())
@@ -91,7 +100,8 @@ function Invoke-Native([string]$Exe,[string[]]$Arguments,[switch]$Capture,[switc
         $process.WaitForExit()
         if($Result){return [pscustomobject]@{ExitCode=$process.ExitCode;Output=($lines -join "`n").Trim()}}
         if($process.ExitCode -ne 0){
-            foreach($line in $lines){Log $line}
+            # Captured stdout can be a token or a whole configuration, even on failure.
+            if($Capture){Log 'Interner Aufruf fehlgeschlagen. Vertrauliche Rückgabe ausgelassen.'}
             if($AllowFailure){return $process.ExitCode}
             $detail=('Aufruf fehlgeschlagen: {0}`r`nExitcode {1} (0x{1:X8})' -f $command,$process.ExitCode).Replace('`r`n',"`r`n")
             if($recent.Count){$detail+="`r`nLetzte Programmausgaben:`r`n"+($recent.ToArray() -join "`r`n")}
@@ -146,7 +156,7 @@ function Initialize-WslFeatures {
     throw ('WSL ist nach Installation/Aktualisierung nicht mit mindestens Version 2.0.0 nachweisbar (Exit '+$install.ExitCode+'). installation.log prüfen.')
 }
 function Wsl([string[]]$Arguments,[switch]$Capture) {
-    Invoke-Native (Get-WslExecutable) (@('--distribution','kienzledoku-server','--user','root','--exec')+$Arguments) -Capture:$Capture
+    Invoke-Native (Get-WslExecutable) (@('--distribution',$script:KdDistro,'--user','root','--exec')+$Arguments) -Capture:$Capture
 }
 function Assert-BefundwandServices {
     if(8445 -notin @($script:Cfg.ModulePorts)){return}
@@ -181,9 +191,11 @@ function Registered-Distros {
     }
 }
 function Get-OwnDistroDirectory {
+    $name=Get-Variable -Name KdDistro -Scope Script -ValueOnly -ErrorAction SilentlyContinue
+    if(!$name){$name='kienzledoku-server'}
     foreach($key in @(Get-ChildItem -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' -ErrorAction SilentlyContinue)){
         $value=Get-ItemProperty -LiteralPath $key.PSPath
-        if($value.PSObject.Properties['DistributionName'] -and $value.DistributionName -eq 'kienzledoku-server'){
+        if($value.PSObject.Properties['DistributionName'] -and $value.DistributionName -eq $name){
             if(-not $value.PSObject.Properties['BasePath']){throw 'WSL-Datenverzeichnis kann nicht ermittelt werden.'}
             $path=[Environment]::ExpandEnvironmentVariables([string]$value.BasePath)
             if($path.StartsWith('\\?\') -or $path.StartsWith('\??\')){$path=$path.Substring(4)}
@@ -312,7 +324,7 @@ function Ensure-Wsl {
         if($registered.Count){throw}
     }
     $running=@($runningText.Replace([string][char]0,'') -split '\r?\n' | ForEach-Object {$_.Trim()} | Where-Object {$_ -in $registered})
-    $other=@($running | Where-Object { $_ -ne 'kienzledoku-server' })
+    $other=@($running | Where-Object { $_ -ne $script:KdDistro })
     if ($other.Count) { throw ('Andere WSL-Instanzen laufen: '+($other -join ', ')+'. Diese zuerst schließen; danach Installation fortsetzen. Das RAM-Limit gilt für alle WSL2-Instanzen dieses Benutzers.') }
     $path=Join-Path $env:USERPROFILE '.wslconfig'
     $old='';if(Test-Path -LiteralPath $path){$old=Get-Content -LiteralPath $path -Raw -Encoding UTF8}
@@ -337,12 +349,16 @@ function Ensure-Wsl {
         if(Test-Path -LiteralPath $path){Copy-Item -LiteralPath $path -Destination ($path+'.kienzledoku-'+(Get-Date -Format 'yyyyMMddHHmmss')+'.bak')}
         [IO.File]::WriteAllText($path,$new,(New-Object Text.UTF8Encoding($false)))
         # No unrelated running instances exist; restart the utility VM to apply memory.
-        if($Action -eq 'Service'){if($running.Count){Invoke-WslManagement @('--terminate','kienzledoku-server')}}else{Invoke-WslManagement @('--shutdown')}
+        if($Action -eq 'Service'){if($running.Count){Invoke-WslManagement @('--terminate',$script:KdDistro)}}else{Invoke-WslManagement @('--shutdown')}
     }
     $names=@(Registered-Distros)
     $distroPath=Join-Path $script:Cfg.InstallDirectory 'wsl'
-    if($Action -eq 'Service'){$distroPath=Join-Path $script:Cfg.Base 'WSL'}
-    if ('kienzledoku-server' -notin $names) {
+    if($Action -eq 'Service'){$distroPath=Get-KdWslDirectory $script:Cfg.Base $script:Cfg}
+    if ($script:KdDistro -notin $names) {
+        if($Action -eq 'Service' -and (!$script:Cfg.PSObject.Properties['DiskPlan221'] -or $script:Cfg.DiskPlan221 -ne 'new' -or
+           (Test-Path -LiteralPath (Join-Path $distroPath 'ext4.vhdx')))){
+            throw 'Die erwartete Dienstregistrierung fehlt. Keine leere Ersatzinstallation.'
+        }
         Progress 'wsl' 'Eigene Ubuntu-24.04-Umgebung herunterladen und prüfen.' 48
         $ubuntu=Read-Json (Join-Path $script:Root 'ubuntu.json')
         $url=$ubuntu.url
@@ -352,7 +368,7 @@ function Ensure-Wsl {
             Get-Download $url $archive
             if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine $sha) { throw 'Ubuntu-Prüfsumme stimmt nicht.' }
         }
-        Invoke-WslManagement @('--import','kienzledoku-server',$distroPath,$archive,'--version','2')
+        Invoke-WslManagement @('--import',$script:KdDistro,$distroPath,$archive,'--version','2')
         Wsl @('mkdir','-p','/etc/kienzledoku-server')
         Wsl @('touch','/etc/kienzledoku-server/windows-installer-owned')
     } else {
@@ -362,7 +378,7 @@ function Ensure-Wsl {
     $temporary=Join-Path $script:Cfg.StateDirectory 'wsl.conf'
     [IO.File]::WriteAllText($temporary,$wslConf,(New-Object Text.UTF8Encoding($false)))
     Wsl @('cp',(Wsl-Path $temporary),'/etc/wsl.conf')
-    Invoke-WslManagement @('--terminate','kienzledoku-server')
+    Invoke-WslManagement @('--terminate',$script:KdDistro)
     Wsl @('true')
     $kernel=Wsl @('uname','-r') -Capture
     if ($kernel -notmatch 'WSL2|microsoft-standard') { throw 'Die eigene Instanz läuft nicht unter WSL2.' }
@@ -742,7 +758,7 @@ try {
     exit 0
 }catch{
     $message=$_.Exception.Message
-    if($script:Token){$message=$message.Replace($script:Token,'[Token ausgelassen]')}
+    $message=ConvertTo-KdLogText $message
     if($message.StartsWith('NEUSTART:')){
         Log $message
         Write-Json $script:ProgressPath @{Phase='restart';Message=$message;Percent=44;Action=$Action;Finished=$true;Success=$false;RestartRequired=$true}

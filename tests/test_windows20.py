@@ -26,6 +26,16 @@ class Suite(unittest.TestCase):
         self.hw=win.hardware(dict(hardware=dict(Architecture='AMD64',Build=26100, RamBytes=12*2**30, Gpus=[],Addresses=[dict(IPAddress='192.168.10.8')])))
         self.cfg=win.defaults(self.hw, self.root)
 
+    def test_whisper_lead_upgrade(self):
+        self.assertEqual(4000, self.cfg['asr_lead_ms'])
+        self.assertNotIn('sozialanamnese',self.cfg['fields'])
+        old_fields=['anamnese','ekg','sonografie']
+        self.hw['info']['previous'] = dict(AsrLeadMs=6000, EnabledFields=old_fields)
+        self.assertEqual(win.defaults(self.hw, self.root)['fields'],old_fields)
+        self.assertEqual(6000, win.defaults(self.hw, self.root)['asr_lead_ms'])
+        with self.assertRaisesRegex(ValueError, 'Vorlauf'):
+            win.validate(dict(self.cfg, asr_lead_ms=4001), self.hw)
+
     def test_service_no_nvidia(self):
         c=self.cfg
         c.update(mode='server',commander=False,services=['ocr','befundwand','datenpflege','sumup'],
@@ -48,7 +58,9 @@ class Suite(unittest.TestCase):
         self.assertFalse(d['commander'] or d['services'])
         self.assertEqual(d['module_urls']['ocr'],'https://server.example:8443')
         self.assertEqual(self.cfg['install_directory'],r'C:\kienzledoku')
-        self.assertFalse(self.cfg['keep_downloads'])
+        self.assertTrue(self.cfg['keep_downloads'])
+        self.assertEqual(self.cfg['cache_directory'],r'C:\kienzledoku\Modelle')
+        self.assertFalse(suite.additional({'KeepDownloads':False},self.hw)['keep_downloads'])
         self.cfg.update(mode='server',install_directory=r'\\share\kienzledoku')
         with self.assertRaisesRegex(ValueError,'Lokales Laufwerk'):suite.prepare(self.cfg,self.hw)
 
@@ -68,12 +80,18 @@ class Suite(unittest.TestCase):
         c['module_urls']['datenpflege']='https://a.example:9444'
         self.assertEqual(suite.prepare(c,self.hw)['module_urls']['datenpflege'],'https://a.example:9444')
 
-    def test_old_prompt_and_custom_prompt(self):
-        prompt=win.standard_prompt()
-        old=''.join(line for line in prompt.splitlines(True) if 'Wirkstärke und Einnahmehäufigkeit' not in line)
-        self.assertNotEqual(prompt,old)
-        self.assertEqual(win.restored_prompt(old),prompt)
-        self.assertEqual(win.restored_prompt(old+'Praxis'),old+'Praxis')
+    def test_old_standard_prompts_only(self):
+        from kienzledoku_document import multilingual_template
+        standard = (Path(__file__).resolve().parents[1]/'prompt_documentation.txt').read_text(encoding='utf-8')
+        self.assertNotIn('Einnahmehäufigkeit', standard)
+        old = (Path(__file__).parent/'fixtures/prompt_before_record_corrections.txt').read_text(encoding='utf-8')
+        for suffix in ('', 'Praxiszusatz'):
+            prior = (old + suffix).replace('\n', '\r\n')
+            second = multilingual_template(old) + suffix
+            self.hw['info']['previous'] = dict(PromptText=prior, MultilingualPromptText=second)
+            cfg = win.defaults(self.hw, self.root)
+            self.assertEqual(cfg['prompt'], prior if suffix else standard)
+            self.assertEqual(cfg['multilingual_prompt'], second if suffix else multilingual_template(standard))
 
     def test_independent_prompts(self):
         self.hw['info']['previous']={'PromptText':'Eigener Text','MultilingualPromptText':'Deutsch aus Dialog'}

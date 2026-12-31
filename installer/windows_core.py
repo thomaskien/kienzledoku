@@ -16,15 +16,15 @@ from urllib.parse import urlsplit
 import kienzledoku_config as client
 from installer import windows_suite as suite, windows_profiles as profiles, windows_diagnostics as diag
 from installer.windows_review import Review
-from kienzledoku_document import multilingual_template, DEFAULT_DOCUMENT_FIELDS, DOCUMENT_FIELDS, DOCUMENT_LABELS, validate_fields
+from kienzledoku_document import multilingual_template, upgrade_default_prompt, DEFAULT_DOCUMENT_FIELDS, DOCUMENT_FIELDS, DOCUMENT_LABELS, validate_fields
 from kienzledoku_product_key import production_build
 
 ROOT = Path(__file__).resolve().parents[1]
 PAYLOAD = ROOT.parent if (ROOT.parent/'server/models.json').exists() else ROOT
 SERVER = PAYLOAD/'server' if (PAYLOAD/'server').exists() else ROOT/'server-windows'
 BRIDGE = PAYLOAD/'WizardBridge.ps1' if (PAYLOAD/'WizardBridge.ps1').exists() else ROOT/'windows/WizardBridge.ps1'
-VERSION = '2.1.6'
-from installer.options import SERVER_ROLES, ASR_MODELS, local_role, roles
+VERSION = '2.2.3'
+from installer.options import SERVER_ROLES, ASR_MODELS, asr_lead_label, local_role, roles
 CATALOG = json.loads((SERVER/'models.json').read_text(encoding='utf-8-sig'))
 DIAR_TOKEN_NOTICE = ('Ohne Hugging-Face-Lesetoken ist die lokale Sprechertrennung nur möglich, wenn das Modell '
                      'pyannote Community-1 bereits vollständig auf diesem Rechner oder im gewählten Modellarchiv liegt.')
@@ -105,11 +105,8 @@ def restored_prompt(previous):
     standard = standard_prompt()
     if not previous:
         return standard
-    original = ''.join(line for line in standard.splitlines(True) if 'Wirkstärke und Einnahmehäufigkeit' not in line)
     import hashlib
     if hashlib.sha256(previous.replace('\r\n', '\n').encode()).hexdigest() == '09d490f880398b780ad3bc25c77cd201f7c87a379646e43ce71ad01eb47d306b':
-        return standard
-    if previous.replace('\r\n', '\n') == original:
         return standard
     # Repair only a byte-for-byte known broken standard from 1.7.2.
     # Never reinterpret or replace a user's customized prompt.
@@ -118,7 +115,7 @@ def restored_prompt(previous):
         except UnicodeError: continue
         if previous.replace('\r\n', '\n') == broken:
             return standard
-    return previous
+    return upgrade_default_prompt(previous, standard)
 
 
 def gpu_defaults(old, cards):
@@ -154,11 +151,13 @@ def defaults(hw, support):
                auth_enabled=old.get('AuthEnabled',False), server_token='', remote_llm_url=old.get('RemoteLlmUrl',''), remote_llm_token='',remote_diar_url=old.get('RemoteDiarUrl',''),remote_diar_token='',asr_model=old.get('AsrModel','turbo-int8' if hw['vram_mib']<7936 else 'large-v3'),
                reanalysis_unload=old.get('ReanalysisUnload','if_needed'), cleanup_models=[], cleanup_confirmed=False,
                selected_models=old.get('Models',['qwen4-q4']), quality_models=old.get('QualityModels',{}),
+               asr_lead_ms=old.get('AsrLeadMs',4000),
                memory_mode='parallel' if old.get('ParallelModel') else 'serial', parallel_model=old.get('ParallelModel',''),
                default_model=old.get('DefaultModel','qwen4-q4'), diarization_mode=old.get('DiarizationMode') or ('resident' if old.get('ParallelModel') else 'serial'),
                asr_on_demand=old.get('AsrOnDemand',True), diarization=old.get('Diarization',True), hf_token='',
                fields=old.get('EnabledFields',list(DEFAULT_DOCUMENT_FIELDS)), prompt=restored_prompt(old.get('PromptText')),
-               multilingual_prompt=old.get('MultilingualPromptText') or multilingual_template(restored_prompt(old.get('PromptText'))),
+               multilingual_prompt=(upgrade_default_prompt(old['MultilingualPromptText'], multilingual_template(standard_prompt()), multilingual=True)
+                                    if old.get('MultilingualPromptText') else multilingual_template(restored_prompt(old.get('PromptText')))),
                wsl_ram_gib=old.get('WslRamGiB', next((n for n in (32,28,24,16) if hw['ram_gib']-n >= 3.5),16)),
                gpu_index=hw['gpu_index'], gpu_uuids=gpu_defaults(old, hw['gpus']), cache_directory=old.get('CacheDirectory',str(Path.home()/'Downloads/kienzledoku-modelle')),
                install_directory=old.get('InstallDirectory',str(Path(os.environ.get('LOCALAPPDATA',''))/'Programs/kienzledoku Server')),
@@ -166,6 +165,10 @@ def defaults(hw, support):
                autostart=old.get('Autostart',False), verify=old.get('Verify',True), verify_models=old.get('VerifyModelFiles',True),
                cleanup_staging=old.get('CleanupModelStaging',False), recheck_models=False)
     cfg.update(suite.additional(old, hw))
+    if info.get('machine_root'):
+        cfg['install_directory']=info['machine_root']
+        cfg['cache_directory']=cfg['install_directory']+r'\Modelle'
+        if info.get('fresh') and not old:cfg['mode']='server'
     if cfg['listen_host'] not in hw['lan_addresses'] and hw['lan_addresses']:
         cfg['listen_host']=hw['lan_addresses'][0]
     if not info.get('workstation') and old.get('T2medTarget'):
@@ -229,20 +232,22 @@ def bootstrap(hw=None, support=None):
     old=info.get('previous') or {}
     ws=info.get('workstation') or {}
     overview=dict(installed=suite.installed_roles(old,ws),commander=bool(old and old.get('Commander',True)),
+                  machine_root=info.get('machine_root'),fresh=bool(info.get('fresh')),reset_pending=bool(info.get('reset_pending')),
                   disabled=list(old.get('DisabledServices') or []),inactive=list(ws.get('disabled') or []),
                   build=(info.get('hardware') or {}).get('Build',0),ports_known=info.get('listeners') is not None)
     return dict(version=VERSION,platform='windows',hardware=public_hw,models=models,defaults=cfg,overview=overview,resume=profiles.previous(support),recovery=profiles.progress(support),
                 model_inventory_unavailable=bool(hw.get('info', {}).get('model_inventory_unavailable')),
                 production_key=production_build(ROOT),docs_url=DOCS,diar_token_notice=DIAR_TOKEN_NOTICE,
                 audio_models={key: dict(bytes=size, peak_mib=PEAK_MIB[key]) for key,size in audio_sizes().items()},
-                fields=[dict(id=f,label=DOCUMENT_LABELS[f],default=f in DEFAULT_DOCUMENT_FIELDS) for f in DOCUMENT_FIELDS],
+                fields=[dict(id=f,label=DOCUMENT_LABELS[f]+(' (SOZ)' if f=='sozialanamnese' else ''),default=f in DEFAULT_DOCUMENT_FIELDS) for f in DOCUMENT_FIELDS],
                 default_prompt=standard_prompt(), default_multilingual_prompt=multilingual_template(standard_prompt()),
-                prompt_encoding_repaired=bool((hw.get('info',{}).get('previous') or {}).get('PromptText') and
-                    cfg['prompt'] != hw['info']['previous']['PromptText']))
+                prompt_encoding_repaired=bool(old.get('PromptText') and
+                    cfg['prompt'] != upgrade_default_prompt(old['PromptText'], standard_prompt())))
 
 
 def validate(cfg, hw):
     if not isinstance(cfg,dict) or set(cfg)!=set(defaults(hw,None)): raise ValueError('Unvollständige oder unbekannte Einstellungen.')
+    asr_lead_label(cfg['asr_lead_ms'])
     for key, choices in dict(mode=('client','server','combined'),server_role=tuple(SERVER_ROLES),asr_model=ASR_MODELS,connection_mode=('direct','connect'),network=('local','lan'),memory_mode=('serial','parallel'),reanalysis_unload=('if_needed','always'),diarization_mode=('resident','with_asr','serial'),audio_cache=('ram','disk')).items():
         if cfg[key] not in choices: raise ValueError('Ungültige Auswahl: '+key)
     for key in ('t2med_insecure','auth_enabled','asr_on_demand','diarization','autostart','verify','verify_models','cleanup_staging','recheck_models','cleanup_confirmed'):
@@ -323,6 +328,7 @@ def plan(cfg, hw=None):
                          ', '.join(CATALOG[mid]['label'] for mid in cfg['cleanup_models']))
         sizes = audio_sizes()
         if local_role(cfg,'asr'):
+            lines.append(asr_lead_label(cfg['asr_lead_ms']))
             download += sizes[cfg['asr_model']]
             lines.append('Whisper: '+cfg['asr_model']+(' · beim ersten Audioblock laden' if cfg['asr_on_demand'] else ' · beim Start laden'))
         if local_role(cfg,'diar'):
@@ -358,9 +364,35 @@ class Installer:
         if not self.diag_lock.acquire(blocking=False):
             raise ValueError('Ein Speicherdialog ist bereits geöffnet.')
         try:
-            return diag.save(powershell(), VERSION, self.snapshot(), *self.target)
+            status=self.snapshot()
+            status['history_only']=not any(status.get(k) for k in ('running','error','done'))
+            return diag.save(powershell(), VERSION, status, *self.target,support=self.support)
         finally:
             self.diag_lock.release()
+
+    def finish_failure(self,action,**values):
+        # Publish the retry button only after the record is durable. A failure
+        # writing diagnostics must never replace the original exception.
+        if action in ('Install','Fresh'):
+            try:
+                record=diag.remember(self.support,VERSION,dict(self.snapshot(),**values))
+                values.update(attempt=record['Vorgang'],failure_time=record['Zeit'],saved_failure=True)
+            except Exception:
+                values['saved_failure']=False
+        self.update(**values,running=False,done=False)
+
+    def prepare_fresh(self):
+        # A separate action, never a choice imported from a profile or replayed on retry.
+        with self.lock:
+            if self.state['running']:raise ValueError('Die Installation läuft bereits.')
+            self.state=dict(running=True,done=False,error='',stage='cleanup',completed=[],progress=0,
+                            message='Serverbestand prüfen',logs=[])
+        self.cancel.clear()
+        self.review.snapshot=None
+        self.target=(None,'127.0.0.1',[8185])
+        self.operation('Fresh',{})
+        self._hw=None
+        return self.snapshot()
 
     def preview_plan(self,cfg):
         result=plan(cfg,self.hw)
@@ -394,18 +426,22 @@ class Installer:
         tokens=[cfg.get(k) for k in SECRETS if cfg.get(k)]
         tokens.extend(cfg.get('module_secrets',{}).values())
         def redact(text):
-            for token in tokens: text=text.replace(token,'[Token ausgelassen]')
-            return text
+            for token in tokens:
+                if token:text=text.replace(token,'[Token ausgelassen]')
+            return diag.windows_logs.clean_text(text)
         try:
             self.support.mkdir(parents=True,exist_ok=True)
             with tempfile.TemporaryDirectory(prefix='run-',dir=self.support) as temp:
                 directory=Path(temp); request=directory/'request.json'; progress=directory/'progress.json'; result=directory/'result.json'
                 request.write_text(json.dumps(cfg),encoding='utf-8'); request.chmod(0o600)
-                with (directory/'stdout.log').open('wb') as out, (directory/'stderr.log').open('wb') as err:
-                    p=subprocess.Popen(ps_args(action,'-InputPath',request,'-ProgressPath',progress,'-ResultPath',result),stdout=out,stderr=err,
-                                       creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                # Keep the helper's fallback diagnostics in memory. PowerShell can echo arguments on error.
+                stderr=None
+                with subprocess.Popen(ps_args(action,'-InputPath',request,'-ProgressPath',progress,'-ResultPath',result),
+                                      stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,
+                                      creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)) as p:
                     cancel_sent=False
                     recorded=None
+                    engine_path=None
                     while p.poll() is None:
                         status=read_json(progress,{})
                         message=status.get('message')
@@ -422,8 +458,11 @@ class Installer:
                             message=diag.STAGES[mark[0]]+' prüfen'
                             percent={'windows':6,'firewall':92,'network':94,'workstation':96,'desktop':98}.get(mark[0],percent)
                         engine={}
-                        if status.get('engine_progress') and stage.get('stage') in (None,'service'):
-                            engine=read_json(status['engine_progress'],{})
+                        if status.get('engine_progress') and stage.get('stage')=='service':
+                            engine_path=Path(status['engine_progress'])
+                            try:fresh=engine_path.stat().st_mtime_ns>=request.stat().st_mtime_ns
+                            except OSError:fresh=False
+                            engine=read_json(engine_path,{}) if fresh else {}
                             if engine.get('Phase') in diag.PHASES:self.update(phase=engine['Phase'])
                             if engine.get('Message'): message=engine['Message']; percent=5+engine.get('Percent',0)*.82
                             # Only the existing engine's safe UAC-wait cancellation; never kill WSL during promotion.
@@ -432,7 +471,12 @@ class Installer:
                         if message: self.update(redact(message),progress=percent,can_cancel=bool(status.get('engine_progress') and engine.get('Phase')=='admin_wait'))
                         if self.cancel.is_set() and not cancel_sent:
                             self.update('Der laufende Systemschritt wird sicher abgeschlossen. Während einer Administrator-Wartepause ist ein Abbruch möglich.')
-                        time.sleep(.25)
+                        try:
+                            _,stderr=p.communicate(timeout=.25)
+                        except subprocess.TimeoutExpired:
+                            continue
+                        break
+                    if stderr is None:_,stderr=p.communicate()
                 outcome=read_json(result,{})
                 if p.returncode or not outcome.get('done'):
                     if action=='Install':
@@ -442,10 +486,10 @@ class Installer:
                             self.update(stage=failure,completed=done)
                             try:profiles.note(self.support,failure,done)
                             except OSError:pass
-                    message=outcome.get('error') or ('Installationshelfer unerwartet beendet (Exitcode %s). '%p.returncode)+(directory/'stderr.log').read_text(encoding='utf-8-sig',errors='replace')[-3000:]
-                    self.update(error=redact(message), firewall_checks=outcome.get('firewall_checks') or [], details=redact(outcome.get('details') or
+                    message=outcome.get('error') or ('Installationshelfer unerwartet beendet (Exitcode %s). '%p.returncode)+stderr.decode('utf-8-sig',errors='replace')[-3000:]
+                    self.finish_failure(action,error=redact(message), firewall_checks=outcome.get('firewall_checks') or [], details=redact(outcome.get('details') or
                                 f'Windows-Installer {VERSION}\nSchritt: {action}\nInstallationshelfer beendet (Exitcode {p.returncode}).'),
-                                running=False, done=False)
+                                diagnostic=outcome.get('diagnostic'),attempt=outcome.get('attempt'),helper_exit=p.returncode)
                     return
                 self.update(outcome.get('message','Installation abgeschlossen'),**{k:v for k,v in outcome.items() if k!='message'},running=False,progress=100)
                 if action=='Install':
@@ -455,7 +499,9 @@ class Installer:
                     except OSError: pass
                 self._hw=None
         except Exception as exc:
-            self.update(redact(str(exc)),error=redact(str(exc)),running=False,done=False)
+            frame=exc.__traceback__
+            self.finish_failure(action,error=redact(str(exc) or type(exc).__name__),
+                                diagnostic={'kind':type(exc).__name__,'file':'windows_core.py','line':frame.tb_lineno})
 
 
 class Uninstaller(Installer):

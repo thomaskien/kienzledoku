@@ -28,6 +28,7 @@ foreach($fn in $nodes.FindAll({param($n) $n -is [Management.Automation.Language.
 function Check-Path {}
 function Safe-Dir($path){$null=[IO.Directory]::CreateDirectory($path)}
 function Protect {}
+. (Join-Path $source 'windows/Migration.ps1')
 function Network($action){Check ($action -eq 'Features') 'Unexpected network activation'}
 function Start-Sleep {param($Seconds,$Milliseconds)}
 function Set-ItemProperty($path,$name,$value){$installed.$name=$value}
@@ -83,22 +84,44 @@ try {
     foreach($f in 'VERSION','linux-payload.tar','suite.tar.gz','KienzleDokuService.exe','models.json','audio-files.json','audio-turbo-files.json'){
         [IO.File]::WriteAllText("$server/$f","test $f")
     }
-    foreach($f in 'Service.ps1','Engine.ps1','CommanderNetwork.ps1','SetupProgress.ps1','ModuleFirewall.ps1','Core.psm1','suite_wsl.py'){
+    foreach($f in 'Service.ps1','Migration.ps1','MigrationDisk.cs','Engine.ps1','CommanderNetwork.ps1','SetupProgress.ps1','ModuleFirewall.ps1','Core.psm1','suite_wsl.py'){
         Copy-Item "$source/windows/$f" "$server/windows/$f"
     }
-    foreach($case in 'healthy','retry','unsafe','unavailable','changed','upgrade','rollback','foreign','unowned','wrong-rule','direct-only','partial','occupied'){
+    foreach($case in 'fresh222','healthy','retry','unsafe','unavailable','changed','upgrade','rollback','foreign','unowned','wrong-rule','direct-only','partial','occupied'){
         Reset-Case
         $base="$testRoot/$case";$state="$base/user";$reply="$base/output"
         foreach($dir in $state,$reply,"$base/Config","$base/Logs","$base/Temp"){Safe-Dir $dir}
         $ui=[pscustomobject]@{resume_attempt=$false;services=@('ocr');modules=@{};module_secrets=@{};role_actions=[pscustomobject]@{services=[pscustomobject]@{}}}
         $current=[pscustomobject]@{Status='Stopped';StartType='Manual'}
-        $installed=[pscustomobject]@{Ready=0;OwnerSid=''}
-        $config=@{Version='2.1.4';StateDirectory='';InstallDirectory='';CacheDirectory='';Sources=@();Base='';AdminRetryId='';Commander=$true;ServerRole='full';TokenFile='';RemoteLlmTokenFile='';RemoteDiarTokenFile='';CommanderTokenFile='';ModuleAddress=$ip;ModulePorts=@(8443);NetworkMode='lan';NetworkAddress=$ip;Services=@{ocr=@{}}}
+        $installed=[pscustomobject]@{Ready=0;OwnerSid='';ServiceAccepted221=''}
+        Safe-Dir "$base/WSL"
+        [IO.File]::WriteAllText("$base/WSL/ext4.vhdx",'simulated')
+        Write-Json "$base/Config/service.json" @{Base=$base;Version='2.1.5';Commander=$true}
+        $config=@{Version='2.1.4';StateDirectory='';InstallDirectory='';CacheDirectory='';Sources=@();Base=$base;AdminRetryId='';Commander=$true;ServerRole='full';TokenFile='';RemoteLlmTokenFile='';RemoteDiarTokenFile='';CommanderTokenFile='';ModuleAddress=$ip;ModulePorts=@(8443);NetworkMode='lan';NetworkAddress=$ip;Services=@{ocr=@{}}}
         Write-Json "$state/pending-install.json" $config
         $script:starts=0;$script:stops=0;$script:lan=0;$script:completed=@()
         $script:policy=if($case -eq 'unsafe'){'Allow'}else{'Block'}
         $Id=[guid]::NewGuid().ToString('N')
         $marker="$base/Config/setup-firewall-pending.json"
+        if($case -eq 'fresh222'){
+            $current.StartType='Disabled'
+            $key=[guid]::NewGuid().ToString('N')
+            $installed|Add-Member -NotePropertyName Generation222 -NotePropertyValue $key
+            Remove-Item -LiteralPath "$base/Config/service.json"
+            Expect-Failure {Install-Service} 'aktive WSL-Einrichtung'
+            $config.Generation222=$key
+            Write-Json "$state/pending-install.json" $config
+            Install-Service
+            $created=Read-Json "$base/Config/service.json"
+            Check ($created.DiskPlan221 -eq 'new' -and $created.Generation222 -eq $key) 'Old WSL data adopted'
+            Check ($current.StartType -eq 'Automatic' -and $script:starts -eq 1 -and $script:stops -eq 0) 'Fresh service failed'
+            Check ((Get-Content "$base/WSL/ext4.vhdx") -eq 'simulated') 'Original disk was overwritten'
+            [IO.File]::WriteAllText("$base/WSL/Neu-$key/ext4.vhdx",'new')
+            $Id=[guid]::NewGuid().ToString('N')
+            Install-Service
+            Check ((Read-Json "$base/Config/service.json").DiskPlan221 -eq 'managed') 'Update lost new generation'
+            continue
+        }
         if($case -eq 'unavailable'){$script:fail='New-NetFirewallHyperVRule'}
         if($case -in @('upgrade','rollback','foreign','unowned','wrong-rule','direct-only','partial','occupied')){
             $oldRule='kienzledoku-server-8185'
@@ -121,7 +144,7 @@ try {
                 $config.ModulePorts=@(8443,8445)
             }else{$config.ModulePorts=@()}
             $config.DirectCommanderAddress=$ip
-            $config.Version='2.1.6'
+            $config.Version='2.2.2'
             Write-Json "$state/pending-install.json" $config
             if($case -in @('rollback','foreign','unowned','wrong-rule','occupied')){
                 $expected=$script:mapping
