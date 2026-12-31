@@ -13,43 +13,49 @@
  <div class="download-heading"><h2>Download &amp; Installation</h2><a href="https://github.com/thomaskien/kienzledoku/blob/main/docs/installation.md">Installationsanleitung auf GitHub ↗</a></div>
  <div class="download-grid">
   <article class="download-card">
-   <h3>Windows 2.1.6</h3>
+   <h3>Windows 2.2.3</h3>
    <p>Windows 10 oder 11 (x64) am Arbeitsplatz. Für den lokalen KI-Server benötigen Sie Windows 11, WSL2 und eine NVIDIA-Grafikkarte. Python ist enthalten.</p>
    <div class="download-actions">
-    <a class="button primary" href="https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/kienzledoku-2.1.6-windows-x64-setup.exe">Setup (EXE)</a>
-    <a href="https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/kienzledoku-2.1.6-windows-x64.zip">Setup als ZIP</a>
+    <a class="button primary" href="https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/kienzledoku-2.2.3-windows-x64-setup.exe">Setup (EXE)</a>
+    <a href="https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/kienzledoku-2.2.3-windows-x64.zip">Setup als ZIP</a>
    </div>
    <p><a href="https://github.com/thomaskien/kienzledoku/blob/main/docs/installation.md#windows">Windows einrichten</a></p>
   </article>
   <article class="download-card">
-   <h3>macOS 2.1.5</h3>
-   <p>Der Client läuft auf Intel und Apple Silicon. Ein lokaler Commander erfordert Apple Silicon und macOS ab 14. Für Record benötigen Sie Python 3.12.</p>
+   <h3>macOS 2.2.3</h3>
+   <p>Der Client läuft ab macOS 12 auf Intel und Apple Silicon. Ein lokaler Commander erfordert Apple Silicon und macOS ab 14. Für Record benötigen Sie Python 3.12.</p>
    <div class="download-actions">
-    <a class="button primary" href="https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/KienzleDoku-2.1.5-macOS-Universal-nur-Client.dmg">Nur Client (DMG)</a>
-    <a class="button primary" href="https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/KienzleDoku-2.1.5-macOS-Apple-Silicon-mit-Serverkomponente.dmg">Mit Commander (DMG)</a>
+    <a class="button primary" href="https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/KienzleDoku-2.2.3-macOS-Universal-nur-Client.dmg">Nur Client (DMG)</a>
+    <a class="button primary" href="https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/KienzleDoku-2.2.3-macOS-Apple-Silicon-mit-Serverkomponente.dmg">Mit Commander (DMG)</a>
    </div>
    <p><a href="#macos-installation">macOS einrichten</a></p>
   </article>
   <article class="download-card">
-   <h3>Linux 2.1.5</h3>
+   <h3>Linux 2.2.3</h3>
    <p>Ubuntu 24.04 oder 26.04 LTS (x86_64). Im Installer wählen Sie die Module für den Arbeitsplatz, den Praxisserver oder den KI-Server.</p>
    <div class="download-actions">
-    <a class="button primary" href="https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/kienzledoku-2.1.5-linux-x86_64.tar.gz">Archiv (tar.gz)</a>
+    <a class="button primary" href="https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/kienzledoku-2.2.3-linux-x86_64.tar.gz">Archiv (tar.gz)</a>
     <a href="#linux-befehle">Kommandozeile</a>
    </div>
    <p><a href="https://github.com/thomaskien/kienzledoku/blob/main/docs/installation.md#linux">Linux einrichten</a></p>
   </article>
  </div>
- <p class="download-status"><a href="https://github.com/thomaskien/kienzledoku/releases/tag/v2.1.6">Alle Pakete und Quellstände auf GitHub</a> · <a href="https://github.com/thomaskien/kienzledoku/releases/download/v2.1.6/SHA256SUMS">SHA-256-Prüfsummen</a> · <a href="https://github.com/thomaskien/kienzledoku/blob/v2.1.6/CHANGELOG.md">Änderungsprotokoll</a></p>
- <section class="release-notes" id="aenderungen-2-1-6" aria-labelledby="release-notes-title">
-  <h3 id="release-notes-title">Was ist neu?</h3>
+ <p class="download-status"><a href="https://github.com/thomaskien/kienzledoku/releases/tag/v2.2.3">Alle Pakete und Quellstände auf GitHub</a> · <a href="https://github.com/thomaskien/kienzledoku/releases/download/v2.2.3/SHA256SUMS">SHA-256-Prüfsummen</a> · <a href="https://github.com/thomaskien/kienzledoku/blob/v2.2.3/CHANGELOG.md">Änderungsprotokoll</a></p>
+ <section class="release-notes" id="aenderungen-2-2-3" aria-labelledby="release-notes-title">
+  <h3 id="release-notes-title">Was ist neu in 2.2.3?</h3>
+  <p>Aktualisieren Sie den Commander und alle Arbeitsplätze mit Record gemeinsam.</p>
   <ul>
-   <li><strong>Windows.</strong> Der Commander startet als Dienst beim Hochfahren. Version 2.1.6 korrigiert die Erreichbarkeit im Praxisnetz über WSL2. Die Arbeitsplätze verwenden weiterhin Port 8185.</li>
-   <li><strong>Record.</strong> Über den Globus wechseln Sie für ein Gespräch in den mehrsprachigen Modus. Für Deutsch und für mehrsprachige Gespräche lassen sich Pausendauer und Dokumentationsvorlage getrennt einstellen.</li>
-   <li><strong>Connect 2.2.0.</strong> In Connect richten Sie die Module am Arbeitsplatz ein und prüfen die T2med-Zertifikate. Die <a href="https://github.com/thomaskien/kienzledoku/blob/main/docs/connect.md">Anleitung mit Bildern</a> führt Sie Schritt für Schritt durch die Einrichtung.</li>
-   <li><strong>Datenpflege.</strong> Patientinnen und Patienten prüfen ihre Stammdaten am iPad. In Connect wählen Sie für jeden Arbeitsplatz ein Standardgerät aus.</li>
+   <li><strong>Dosierungen.</strong> Record schlägt Korrekturen vor. Sie können einen Vorschlag übernehmen, bearbeiten oder den erkannten Wortlaut behalten. Bestätigte Änderungen lassen sich rückgängig machen.</li>
+   <li><strong>Spracherkennung.</strong> Für Deutsch berücksichtigt Whisper am Anfang jedes Audioblocks standardmäßig die vorherigen vier Sekunden. Den Vorlauf stellen Sie am Commander ein.</li>
+   <li><strong>Sozialanamnese.</strong> Das neue Feld lässt sich bei Bedarf direkt nach der Anamnese einblenden. Bei der strukturierten Übergabe an T2med erhält es das Kürzel SOZ. Sonografie behält SON.</li>
+   <li><strong>Windows.</strong> Das Setup prüft die WSL-Festplatte beim Umstieg auf den Serverdienst. Neue Modelldownloads bleiben standardmäßig auch unter <code>C:\kienzledoku\Modelle</code> erhalten. Die Abschlussprüfung läuft ohne den zusätzlichen Langtexttest. Die Diagnose enthält die vollständigen lesbaren Installations- und Dienstprotokolle und maskiert erkannte Zugangsdaten.</li>
+  </ul>
+  <h3>Module für die Praxis</h3>
+  <ul>
+   <li><strong>Connect.</strong> In Connect richten Sie die Module am Arbeitsplatz ein und prüfen die T2med-Zertifikate. Die <a href="https://github.com/thomaskien/kienzledoku/blob/main/docs/connect.md">Anleitung mit Bildern</a> führt Sie durch die Einrichtung.</li>
+   <li><strong>Datenpflege.</strong> Patientinnen und Patienten prüfen ihre Stammdaten am iPad. Telefonnummern und E-Mail-Adressen lassen sich ab Version 1.1.1 einfacher bearbeiten. Das Standardgerät wählen Sie in Connect für jeden Arbeitsplatz aus.</li>
    <li><strong>Befundwand.</strong> Mit einem Klick in T2med sehen Sie die Befunde der geöffneten Patientenakte im Browser.</li>
-   <li><strong>OCR.</strong> Die Texterkennung liest eingescannte Dokumente aus. Sie prüfen den erkannten Text vor der Übernahme in T2med.</li>
+   <li><strong>OCR.</strong> Ab Version 4.1.2 können Sie durch die gesamte Prüfliste der Texterkennung scrollen. Die Schaltfläche „Übernehmen“ bleibt dabei sichtbar.</li>
   </ul>
  </section>
  <details class="token-help" id="hugging-face-token" aria-labelledby="token-title"><summary><h3 id="token-title">Hugging-Face-Token für die Sprechertrennung einrichten</h3></summary><p>Für den Download des Modells zur Sprechertrennung braucht der KI-Server eine Modellfreigabe und einen Lesetoken.</p><ol><li>Bei <a href="https://huggingface.co/join" target="_blank" rel="noopener noreferrer">Hugging Face ein Konto erstellen oder anmelden ↗</a>.</li><li>Die <a href="https://huggingface.co/pyannote/speaker-diarization-community-1" target="_blank" rel="noopener noreferrer">Bedingungen für pyannote Community-1 ↗</a> akzeptieren und die Freigabe abwarten.</li><li>Unter <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer">Access Tokens ↗</a> einen neuen Token mit Typ <strong>Read</strong> erstellen.</li><li>Den Token im Installer unter <strong>Hugging-Face-Token</strong> einfügen. Für Freigabe und Token dasselbe Konto verwenden.</li></ol><a class="text-link" href="https://github.com/thomaskien/kienzledoku/blob/main/docs/installation.md#hugging-face-token-einrichten">Ausführliche Anleitung mit Linux-Eingabe und Fehlerhilfe ↗</a></details>
