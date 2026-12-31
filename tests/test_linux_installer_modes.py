@@ -55,6 +55,47 @@ class LinuxModeTests(unittest.TestCase):
             with mock.patch.dict(os.environ,{'KIENZLEDOKU_COMMANDER_TOKEN':'synthetic'}):runtime.validate()
         return cfg,runtime,prompts,output.getvalue(),result[1:]
 
+    def test_social_history_opt_in_and_update(self):
+        from kienzledoku_commander.api import technical_contract
+        defaults = ['anamnese', 'befund', 'therapie', 'prozedere']
+        fresh, runtime, prompts, *_ = self.ask_server()
+        question = 'Feld Sozialanamnese (SOZ) verwenden?'
+        self.assertTrue(any(p.startswith(question) for p in prompts))
+        self.assertEqual(defaults, fresh['EnabledFields'])
+        self.assertNotIn('sozialanamnese', technical_contract(runtime.enabled_fields))
+        old = dict(fresh, EnabledFields=['anamnese', 'sonografie'])
+        self.assertEqual(old['EnabledFields'], self.ask_server(previous=old)[0]['EnabledFields'])
+        enabled, runtime, *_ = self.ask_server(previous=old, responses={question: 'j'})
+        self.assertEqual(['anamnese', 'sozialanamnese', 'sonografie'], enabled['EnabledFields'])
+        self.assertIn('sozialanamnese (Sozialanamnese)', technical_contract(runtime.enabled_fields))
+        self.assertEqual(enabled['EnabledFields'], self.ask_server(previous=enabled)[0]['EnabledFields'])
+        off, *_ = self.ask_server(previous=enabled, responses={question: 'n'})
+        self.assertEqual(old['EnabledFields'], off['EnabledFields'])
+
+    def test_old_standard_prompts_only(self):
+        from kienzledoku_document import multilingual_template
+        standard = (Path(__file__).resolve().parents[1]/'prompt_documentation.txt').read_text(encoding='utf-8')
+        self.assertNotIn('Einnahmehäufigkeit', standard)
+        old = (Path(__file__).parent/'fixtures/prompt_before_record_corrections.txt').read_text(encoding='utf-8')
+        for suffix in ('', 'Praxiszusatz'):
+            prior = (old + suffix).replace('\n', '\r\n')
+            second = multilingual_template(old) + suffix
+            cfg, *_ = self.ask_server(previous=dict(PromptText=prior, MultilingualPromptText=second))
+            self.assertEqual(cfg['PromptText'], prior if suffix else standard)
+            self.assertEqual(cfg['MultilingualPromptText'], second if suffix else multilingual_template(standard))
+
+    def test_whisper_lead_in_linux_and_wsl_settings(self):
+        self.assertEqual(4000, self.ask_server()[1].asr_lead_ms)
+        for choice, ms in [('0,7',700), ('0.7',700), ('2',2000), ('4',4000), ('6',6000), ('8',8000)]:
+            cfg, runtime, _, _, _ = self.ask_server(responses={'Whisper-Vorlauf':choice})
+            self.assertEqual(ms, cfg['AsrLeadMs'])
+            self.assertEqual(ms, runtime.asr_lead_ms)
+            self.assertEqual(ms, self.ask_server(previous=cfg)[1].asr_lead_ms)
+        for bad in ('4000', 4000., True, -700, 5000):
+            with mock.patch.object(install_server,'ROOT',ROOT/'server-windows'):
+                with self.assertRaisesRegex(ValueError, 'Vorlauf'):
+                    install_server.validate_config(dict(cfg, AsrLeadMs=bad),24576)
+
     def test_multilingual_prompt_upgrade(self):
         old = {'PromptText': 'Mein Standard'}
         cfg, _, _, _, _ = self.ask_server(previous=old)

@@ -331,7 +331,9 @@ class Handler(BaseHTTPRequestHandler):
                 if hop and self.server.commander.settings.remote_llm_url:
                     raise BackendFailure("Eine Commander-Weiterleitung darf nicht verkettet werden.")
                 self.server.refresh_remote()
+                # Only the ASR host controls audio overlap, even with a remote LLM.
                 value = {"fields": list(self.server.fields), "prompt": self.server.prompt,
+                         "asr_lead_ms": self.server.commander.settings.asr_lead_ms,
                          "prompt_template": self.server.prompt_template,
                          "default_quality": getattr(self.server.commander.runtime, "remote_default", self.server.commander.settings.default)}
                 if self.server.multilingual_prompt and "llm" in self.server.commander.settings.enabled_roles:

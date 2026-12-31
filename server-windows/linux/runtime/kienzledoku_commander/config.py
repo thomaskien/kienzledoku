@@ -61,6 +61,7 @@ class Settings:
     memory_mode: str | None = None
     diarization_mode: str | None = None
     asr_on_demand: bool = False
+    asr_lead_ms: int = 4000
     enabled_roles: tuple = ("asr", "diar", "llm")
     enabled_fields: tuple = DEFAULT_DOCUMENT_FIELDS
     remote_llm_url: str = ""
@@ -99,6 +100,8 @@ class Settings:
         strings = ("default_quality", "host", "token_env", "asr_url", "diar_url", "llm_url", "llama_binary", "control_dir", "prompt_path", "platform", "remote_llm_token_env", "remote_diar_token_env")
         if any(not isinstance(getattr(self, key), str) or not getattr(self, key) for key in strings):
             raise ValueError("Texteinstellung erwartet.")
+        if type(self.asr_lead_ms) is not int or self.asr_lead_ms not in (700, 2000, 4000, 6000, 8000):
+            raise ValueError("Ungültiger Whisper-Vorlauf (asr_lead_ms).")
         if type(self.auth_enabled) is not bool or type(self.asr_on_demand) is not bool:
             raise ValueError("Boolesche Einstellung erwartet.")
         if self.auth_enabled and not os.environ.get(self.token_env):
@@ -274,7 +277,7 @@ def load_settings(path):
     mapping = {
         "server": {k: k for k in ("host", "port", "token_env", "auth_enabled")},
         "gpu": {"index": "gpu_index", "vram_gib": "tier", "diar_allocator_mib": "diar_allocator_mib"},
-        "policy": {k: k for k in ("default_quality", "memory_mode", "diarization_mode", "asr_on_demand", "enabled_roles", "enabled_fields", "max_pending", "max_remembered", "max_payload_mib", "remember_seconds", "backend_timeout", "load_timeout", "control_timeout", "queue_timeout", "metadata_timeout", "asr_parallel", "diar_parallel")},
+        "policy": {k: k for k in ("default_quality", "memory_mode", "diarization_mode", "asr_on_demand", "asr_lead_ms", "enabled_roles", "enabled_fields", "max_pending", "max_remembered", "max_payload_mib", "remember_seconds", "backend_timeout", "load_timeout", "control_timeout", "queue_timeout", "metadata_timeout", "asr_parallel", "diar_parallel")},
         "backends": {k: k for k in ("platform", "asr_url", "diar_url", "llm_url", "llama_binary", "control_dir", "diar_control_dir", "prompt_path", "asr_command", "diar_command", "asr_model_path", "diar_model_path")},
         "remote_llm": {"url": "remote_llm_url", "token_env": "remote_llm_token_env"},
         "remote_diar": {"url": "remote_diar_url", "token_env": "remote_diar_token_env"},

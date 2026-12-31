@@ -54,8 +54,8 @@ class Linux201(unittest.TestCase):
 
     def test_old_default_and_custom_prompt(self):
         new = (ROOT / "prompt_documentation.txt").read_text()
-        self.assertIn("Wirkstärke und Einnahmehäufigkeit", new)
-        old = "".join(l for l in new.splitlines(True) if "Wirkstärke und Einnahmehäufigkeit" not in l)
+        self.assertNotIn("Wirkstärke und Einnahmehäufigkeit", new)
+        old = (ROOT / "tests/fixtures/prompt_before_record_corrections.txt").read_text()
         for existing in (old, old.replace("\n", "\r\n"), None):
             self.assertEqual(linux_cli.migrate_prompt(existing), new)
         self.assertEqual(linux_cli.migrate_prompt(old + "Eigener Text"), old + "Eigener Text")

@@ -413,7 +413,7 @@ def plan(request, existing=None):
         )
     return dict(
         schema=1,
-        version="2.1.5",
+        version="2.2.3",
         intent=intent,
         components=components,
         desktop=bool(ws),

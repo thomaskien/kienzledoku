@@ -5,6 +5,7 @@
 from __future__ import print_function
 
 import asyncio
+from bisect import bisect_left, bisect_right
 import json
 import os
 import re
@@ -13,6 +14,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import uuid
 from types import SimpleNamespace
 from kienzledoku_vad import AudioControls, dbfs
 
@@ -162,6 +164,129 @@ class NoSpeechDetected(Exception):
     pass
 
 
+_MERGED_DOSE = re.compile(
+    r'(?<![\w.,])(?:(?P<hundreds>[1-9]\d?|[1-9]\.\d)0|(?P<decimal>\d{1,2},\d))'
+    r'(?P<count>[1-4])[ \t]*-?[ \t]*mal[ \t]+'
+    r'(?P<period>am[ \t]+Tag\b|pro[ \t]+Tag\b|täglich\b|tgl\b\.?)', re.I)
+_FREQUENCY = ('einmal', 'zweimal', 'dreimal', 'viermal')
+
+
+class LiveCorrections:
+    """One recording section. Only finalized ASR blocks form the immutable source."""
+
+    def __init__(self):
+        self.blocks = {}
+        self.raw = ''
+        self.matches = {}
+        self.rows = []
+
+    def add_block(self, block_id, text, foreign_ranges):
+        self.blocks[block_id] = (text, foreign_ranges)
+        parts, searchable, starts = [], [], []
+        previous, offset = None, 0
+        for key, (part, excluded) in sorted(self.blocks.items()):
+            if not part:
+                continue
+            if parts:
+                # A missing or empty block is not evidence of a continuous phrase.
+                searchable.append(' ' if previous + 1 == key else '\n')
+                offset += 1
+            starts.append((offset, key))
+            parts.append(part)
+            for left, right in excluded:
+                part = part[:left] + '\n' * (right - left) + part[right:]
+            searchable.append(part)
+            offset += len(part)
+            previous = key
+        self.raw = ' '.join(parts)
+        found = {}
+        for match in _MERGED_DOSE.finditer(''.join(searchable)):
+            start, end = match.span()
+            block_start, key = starts[bisect_right(starts, (start, float('inf'))) - 1]
+            anchor = (key, start - block_start, match[0])
+            entry = self.matches.get(anchor)
+            if entry is None:
+                dose = match['decimal'] or match['hundreds'] + '00'
+                frequency = _FREQUENCY[int(match['count']) - 1]
+                entry = dict(id=uuid.uuid4().hex, original=match[0], state='open',
+                             suggestion=' '.join((dose, frequency, match['period'])),
+                             replacement=match[0])
+            context = re.split(r'[.!?\n]', self.raw[max(0, start - 65):start])[-1]
+            found[anchor] = dict(entry, start=start, end=end, context=' '.join(context.split()[-3:]))
+        self.matches = found
+
+    def choose(self, identifier, action, value=''):
+        entry = next((e for e in self.matches.values() if e['id'] == identifier), None)
+        if entry is None:
+            raise ValueError('Die Auswahl ist nicht mehr aktuell.')
+        allowed = ('accept', 'edit', 'keep') if entry['state'] == 'open' else ('undo',)
+        if action not in allowed:
+            raise ValueError('Die Auswahl ist nicht mehr aktuell.')
+        if action == 'accept':
+            replacement = entry['suggestion']
+        elif action == 'edit':
+            if not value.strip() or len(value) > 120 or re.search(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]', value):
+                raise ValueError('Bitte eine Zeile mit bis zu 120 Zeichen eingeben.')
+            replacement = value.strip()
+        else:
+            replacement = entry['original']
+        entry.update(state='open' if action == 'undo' else action, replacement=replacement)
+
+    def preview(self, base):
+        # The browser needs offsets in the edited view, not the ASR source.
+        rows, parts = [], []
+        shift = len(base.strip()) + 2 if base.strip() else 0
+        cursor = 0
+        for item in self.matches.values():
+            start, end = item['start'], item['end']
+            value = item['replacement']
+            parts.extend((self.raw[cursor:start], value))
+            rows.append(dict(item, start=start + shift, end=start + shift + len(value)))
+            shift += len(value) - (end - start)
+            cursor = end
+        self.rows = rows
+        return append_text(base, ''.join(parts) + self.raw[cursor:])
+
+    def finalize(self, transcript, rendered, paragraphs):
+        """Map approved source ranges to spoken characters, never to speaker labels."""
+        edits = [e for e in self.matches.values() if e['state'] in ('accept', 'edit')]
+        if not edits:
+            return transcript, rendered, False
+        if transcript != self.raw:
+            return transcript, rendered, True
+        if not paragraphs:
+            text = self.preview('')
+            return text, text, False
+
+        # Word and segment renderers can differ in whitespace at block boundaries.
+        # Require identical spoken content and one speaker for the entire phrase.
+        source = [m.start() for m in re.finditer(r'\S', transcript)]
+        positions = []
+        offset = 0
+        for paragraph in paragraphs:
+            text = paragraph['text'].strip()
+            if not text:
+                continue
+            offset += len('[%s] ' % paragraph['speaker'])
+            positions.extend(offset + m.start() for m in re.finditer(r'\S', text))
+            offset += len(text) + 1
+        if (len(source) != len(positions) or offset != len(rendered) + 1 or
+                any(transcript[a] != rendered[b] for a, b in zip(source, positions))):
+            return transcript, rendered, True
+
+        skipped = False
+        for item in reversed(edits):
+            start, end = item['start'], item['end']
+            left = positions[bisect_left(source, start)]
+            right = positions[bisect_left(source, end) - 1] + 1
+            if '\n' in rendered[left:right]:
+                skipped = True
+                continue
+            transcript = transcript[:start] + item['replacement'] + transcript[end:]
+            rendered = rendered[:left] + item['replacement'] + rendered[right:]
+        return transcript, rendered, skipped
+
+
 class SpeechRecognitionManager(object):
     """Run exactly one local microphone/ASR pipeline per T2med session."""
 
@@ -185,7 +310,8 @@ class SpeechRecognitionManager(object):
         self.status = STATUS_IDLE
         self.message = "Bereit für die Aufnahme."
         self.started_at = None
-        self.live_blocks = {}
+        self.corrections = LiveCorrections()
+        self.live_revision = 0
         self.live_transcript = ""
         self.diarized_text = ""
         self.speaker_labels = False
@@ -209,6 +335,7 @@ class SpeechRecognitionManager(object):
         self.used_quality = ''
         self.active_fields = DEFAULT_DOCUMENT_FIELDS
         self.active_prompt = ''
+        self.asr_lead_ms = 4000
         self.prompt_template = ''
         self.multilingual_prompt = ''
         self.multilingual_transcript = False
@@ -285,6 +412,7 @@ class SpeechRecognitionManager(object):
             self.active_fields = tuple(settings['fields'])
             first_load = not self.active_prompt
             self.active_prompt = settings['prompt']
+            self.asr_lead_ms = settings.get('asr_lead_ms', 700)
             self.multilingual_prompt = settings.get('multilingual_prompt', '')
             if first_load or not self.multilingual_prompt:
                 self.audio_controls.set_multilingual(bool(self.multilingual_prompt and self.record_options['multilingual']))
@@ -315,6 +443,8 @@ class SpeechRecognitionManager(object):
                 "elapsed_seconds": elapsed,
                 "active": self.status in ACTIVE_STATUSES,
                 "live_transcript": self.live_transcript,
+                "live_revision": self.live_revision,
+                "live_corrections": self.corrections.rows if self.status == STATUS_RECORDING else [],
                 "diarized_text": self.diarized_text,
                 "speaker_labels": self.speaker_labels,
                 "can_regenerate": bool(self.diarized_text.strip()) and self.status not in ACTIVE_STATUSES,
@@ -421,7 +551,8 @@ class SpeechRecognitionManager(object):
             if not self.commander and not os.path.isfile(self.prompt_path):
                 raise RuntimeError("Kienzledoku-LLM-Prompt fehlt")
 
-            self.live_blocks = {}
+            self.corrections = LiveCorrections()
+            self.live_revision += 1
             self.multilingual_unsupported = False
             self.run_base_transcript = self.live_transcript.strip()
             self.run_base_diarized = self.diarized_text.strip() or self.run_base_transcript
@@ -472,6 +603,19 @@ class SpeechRecognitionManager(object):
             self.thread.daemon = True
             self.thread.start()
 
+    def _refresh_live_text(self):
+        self.live_transcript = self.corrections.preview(self.run_base_transcript)
+        self.live_revision += 1
+
+    def choose_correction(self, identifier, action, value=''):
+        with self.lock:
+            if self.status != STATUS_RECORDING or self.cancelled:
+                raise ValueError('Die Aufnahme ist bereits beendet.')
+            self.corrections.choose(identifier, action, value)
+            self._refresh_live_text()
+            return dict(live_revision=self.live_revision, live_transcript=self.live_transcript,
+                        live_corrections=self.corrections.rows)
+
     def stop(self):
         with self.lock:
             if self.status != STATUS_RECORDING or self.stop_event is None:
@@ -483,6 +627,7 @@ class SpeechRecognitionManager(object):
     def cancel(self):
         with self.lock:
             self.cancelled = True
+            self.corrections = LiveCorrections()
             if getattr(self, "cancel_event", None) is not None:
                 self.cancel_event.set()
             self.on_document = None
@@ -497,7 +642,7 @@ class SpeechRecognitionManager(object):
             asr=self.asr_url, language='de', asr_api_key=(self.commander.token if self.commander else
                 os.environ.get('KIENZLEDOKU_ASR_API_KEY')), asr_timeout=(self.commander.timeout if self.commander else 120.0),
             pause_seconds=.8, short_block_pause_seconds=1.5, min_block_seconds=4.0,
-            max_block_seconds=20.0, context_seconds=.7, segment_frame_ms=30,
+            max_block_seconds=20.0, context_seconds=.7, lead_context_seconds=self.asr_lead_ms / 1000, segment_frame_ms=30,
             audio_chunk_ms=100, status_seconds=5.0,
             input_wav=None, replay_speed=1.0, device=self.selected_device or None,
             wav='', json='', commander=(self.commander.url if self.commander else None),
@@ -511,6 +656,8 @@ class SpeechRecognitionManager(object):
         error_message = ""
         phase = 'recording'
         no_speech = False
+        skipped = False
+        paragraphs = []
         try:
             args = self._recording_args()
             payload = asyncio.run(run_recording(args))
@@ -526,8 +673,12 @@ class SpeechRecognitionManager(object):
             # Preserve completed ASR in the editable field before speaker
             # assignment can fail. This also keeps physician edits in the base.
             with self.lock:
-                self.live_transcript = append_text(base_transcript, new_transcript)
-                self.diarized_text = append_text(base_diarized, new_transcript)
+                self.live_revision += 1
+                # Keep confirmed wording visible while waiting for speaker assignment
+                # and available for manual review if the assignment service fails.
+                preview = self.corrections.preview('') if self.corrections.raw == new_transcript else new_transcript
+                self.live_transcript = append_text(base_transcript, preview)
+                self.diarized_text = append_text(base_diarized, preview)
             if self.multilingual_unsupported:
                 raise ValueError('Mehrsprachig wird vom ASR-Server nicht unterstützt. Transkript vor einer erneuten Zusammenfassung prüfen.')
             if payload.get('metrics', {}).get('failed'):
@@ -546,17 +697,20 @@ class SpeechRecognitionManager(object):
                 )
                 segments = diarization.get('segments') or []
                 if payload.get('words'):
-                    rendered, _paragraphs = speaker_transcript_words(payload['words'], segments)
+                    rendered, paragraphs = speaker_transcript_words(payload['words'], segments)
                 else:
-                    rendered, _paragraphs = speaker_transcript(payload.get('segments') or [], segments)
+                    rendered, paragraphs = speaker_transcript(payload.get('segments') or [], segments)
                 if rendered:
                     new_diarized = rendered
             if self.cancelled:
                 raise RuntimeError('Vorgang wurde verworfen.')
             phase = 'documentation'
+            new_transcript, new_diarized, skipped = self.corrections.finalize(
+                new_transcript, new_diarized, paragraphs)
             combined_transcript = append_text(base_transcript, new_transcript)
             combined_diarized = append_text(base_diarized, new_diarized)
             with self.lock:
+                self.live_revision += 1
                 self.live_transcript = combined_transcript
                 self.diarized_text = combined_diarized
                 self.speaker_labels = self.speaker_labels or new_diarized != new_transcript
@@ -579,6 +733,7 @@ class SpeechRecognitionManager(object):
 
         callback = None
         with self.lock:
+            self.corrections = LiveCorrections()
             self.stop_event = None
             self.started_at = None
             if error_message:
@@ -590,6 +745,9 @@ class SpeechRecognitionManager(object):
                     "Spracherkennung und Dokumentation abgeschlossen. Texte können "
                     "geprüft oder erneut an das LLM gesendet werden."
                 )
+                if skipped:
+                    self.message = ('Eine Korrektur ließ sich nicht eindeutig einem Sprecher zuordnen. '
+                                    'Der Originaltext wurde beibehalten. Bitte prüfen.')
                 if no_speech:
                     self.message = 'Keine Sprache erkannt. Vorhandener Text bleibt erhalten; keine neue Dokumentation erstellt.'
                 callback = None if self.cancelled or no_speech else self.on_document
@@ -620,18 +778,11 @@ class SpeechRecognitionManager(object):
                 self.message = self.commander_notice
             elif event_type == "final_block":
                 block_id = int(event.get("block_id") or 0)
-                self.live_blocks[block_id] = str(event.get("text") or "").strip()
-                if self.live_blocks[block_id] and event.get("multilingual"):
-                    # A continuation may contain both German and multilingual blocks.
+                text = str(event.get("text") or "").strip()
+                if text and event.get("multilingual"):
                     self.multilingual_transcript = True
-                current_text = " ".join(
-                    self.live_blocks[key]
-                    for key in sorted(self.live_blocks)
-                    if self.live_blocks[key]
-                ).strip()
-                self.live_transcript = append_text(
-                    self.run_base_transcript, current_text
-                )
+                self.corrections.add_block(block_id, text, event.get('foreign_ranges') or [])
+                self._refresh_live_text()
             elif event_type == "phase":
                 phase = event.get("phase")
                 if phase == 'audio_stopped':

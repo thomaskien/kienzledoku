@@ -1,4 +1,4 @@
-"""KienzleDoku 2.1.5 • shared Linux entry point, desktop and server coordination."""
+"""KienzleDoku 2.2.3 • shared Linux entry point, desktop and server coordination."""
 
 import json
 import os
@@ -267,7 +267,7 @@ def check_tools(p):
 
 
 def describe(p, inv):
-    print("\nKienzleDoku 2.1.5 • " + p["intent"])
+    print("\nKienzleDoku 2.2.3 • " + p["intent"])
     for c in p["components"]:
         name = c["name"]
         role = {

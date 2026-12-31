@@ -36,7 +36,8 @@ class Handoff(unittest.TestCase):
 
     def test_confirm_single_installation(self):
         for name, version, option in [("sumup","1.4.1","adoptExisting"),("sumup","1.5","adoptExisting"),
-                                      ("datenpflege","1.0","migrateStandalone"),("datenpflege","1.0.2","migrateStandalone")]:
+                                      ("datenpflege","1.0","migrateStandalone"),("datenpflege","1.0.2","migrateStandalone"),
+                                      ("datenpflege","1.1.0","migrateStandalone"),("datenpflege","1.1.1","migrateStandalone")]:
             info = dict(status="present", managed=False, installedVersion=version,
                         configured=True, installation="standalone")
             with self.assertRaises(ValueError):

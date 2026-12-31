@@ -24,7 +24,7 @@ Beim Speichern können vorhandene Einzelrollen im flachen Format bleiben. Die zw
 
 **Vor dem ersten Speichern getrennter Rollen** die gemeinsame TOML sichern und auf diesem System alle Connect-Aufrufer auf 2.2 umstellen. Connect 2.0.x kennt die neuen Tabellen nicht und liest die Systemdatei auch bei laufenden Sitzungen erneut ein. Bei Umstellung bestehende Vorgänge beenden und die Dienste mit den angepassten Fassungen neu starten. Für eine Rückkehr zu 2.0.x die zusammengehörige alte Konfiguration und Programmversion wiederherstellen.
 
-Die angepassten Quellstände sind OCR 4.1.1, Befundwand 1.6.4, SumUp 1.5.2 und Datenpflege 1.1.0. Für den gemeinsamen Betrieb den zentralen Connect-Pfad verwenden. Die gesonderte Datenpflege-Einzelinstallation mit privatem Connect 2.0.5 ist für Einzelrollen vorgesehen.
+Das Linux-Paket enthält OCR 4.1.2, Befundwand 1.6.4, SumUp 1.5.2 und Datenpflege 1.1.1. Für den gemeinsamen Betrieb den zentralen Connect-Pfad verwenden. Die gesonderte Datenpflege-Einzelinstallation mit privatem Connect 2.0.5 ist für Einzelrollen vorgesehen.
 
 ### Bisherige Änderungen
 

@@ -10,19 +10,19 @@ import tarfile
 
 ACTIONS = {"detect", "plan", "apply", "check", "rollback", "remove"}
 BUNDLES = {
-    "ocr.server": "4.1.1",
+    "ocr.server": "4.1.2",
     "befundwand.server": "1.6.4",
     "befundwand.workstation": "1.6.4",
     "sumup.server": "1.5.2",
-    "datenpflege.server": "1.1.0",
+    "datenpflege.server": "1.1.1",
     "sms.workstation": "2.1.2",
     "diktat.workstation": "1.0.1",
 }
 VERSIONS = {
     **{k.split(".")[0]: v for k, v in BUNDLES.items()},
     "connect": "2.2.0",
-    "record": "2.1.5",
-    "commander": "2.1.5",
+    "record": "2.2.3",
+    "commander": "2.2.3",
     "bench": "1.4",
 }
 CATALOG_SHA = "DEVELOPMENT"
@@ -61,7 +61,7 @@ def read_catalog(root, pinned=None):
     data = strict(raw)
     if (
         data["schema"] != 1
-        or data["version"] != "2.1.5"
+        or data["version"] != "2.2.3"
         or data["versions"] != VERSIONS
         or set(data["packages"]) != set(BUNDLES)
     ):

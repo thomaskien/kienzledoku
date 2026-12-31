@@ -15,7 +15,8 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 import kienzledoku_config as client_config
-from kienzledoku_document import DOCUMENT_LABELS, multilingual_template
+from kienzledoku_document import (DEFAULT_DOCUMENT_FIELDS, DOCUMENT_FIELDS, DOCUMENT_LABELS,
+                                   multilingual_template, upgrade_default_prompt)
 from kienzledoku_product_key import production_build
 from installer.linux_uninstall import Uninstaller
 from kienzledoku_linux_runtime import ubuntu_version as ubuntu_version
@@ -31,7 +32,7 @@ GRADES=('basis','gruendlich','sehr_gruendlich')
 GRADE_LABELS={'basis':'Basis','gruendlich':'Gründlich','sehr_gruendlich':'Sehr gründlich'}
 DIARIZATION_MODES={'resident':'Immer im Grafikspeicher halten','with_asr':'Gemeinsam mit Whisper laden und entladen','serial':'Nur zur Sprechertrennung laden'}
 DEFAULTS=dict(basis='qwen4-q4',gruendlich='gemma12-q8',sehr_gruendlich='27b-q4')
-FIELDS=('anamnese','befund','ekg','sonografie','therapie','prozedere','notiz')
+FIELDS=DOCUMENT_FIELDS
 DOCS='https://github.com/thomaskien/kienzledoku#t2med-einrichten-und-verwenden'
 SERVER_STATE=Path('/var/lib/kienzledoku-server/windows-config.json')
 SERVER_TOKENS=Path('/etc/kienzledoku-server/token.env')
@@ -200,7 +201,7 @@ def migrate_prompt(previous):
     default = (ROOT/'prompt_documentation.txt').read_text(encoding='utf-8')
     if not previous or hashlib.sha256(previous.replace('\r\n','\n').encode()).hexdigest() == '09d490f880398b780ad3bc25c77cd201f7c87a379646e43ce71ad01eb47d306b':
         return default
-    return previous
+    return upgrade_default_prompt(previous, default)
 
 
 def prompt_edit(value, multilingual=False):
@@ -282,10 +283,14 @@ def server_answers(previous=None):
     on_demand=previous.get('AsrOnDemand',True)
     if 'asr' in assignments:
         on_demand=yes('Whisper erst bei Bedarf laden?',on_demand)
-    old_fields=previous.get('EnabledFields',('anamnese','befund','therapie','prozedere'))
+    old_fields=previous.get('EnabledFields',DEFAULT_DOCUMENT_FIELDS)
     ui.section('Commander · Dokumentation', 'Diese Felder werden für die Dokumentation angeboten.')
     while True:
-        fields=[f for f in FIELDS if yes('Feld '+DOCUMENT_LABELS[f]+' verwenden?',f in old_fields)]
+        fields=[]
+        for field in FIELDS:
+            label = DOCUMENT_LABELS[field] + (' (SOZ)' if field == 'sozialanamnese' else '')
+            if yes('Feld '+label+' verwenden?', field in old_fields):
+                fields.append(field)
         if fields: break
         if not ui.interactive(): raise ValueError('Mindestens ein Feld auswählen.')
         print('Mindestens ein Feld auswählen.')
@@ -298,6 +303,7 @@ def server_answers(previous=None):
             diarization_mode=ask('Sprechertrennung: resident / with_asr / serial',diarization_mode)
             if diarization_mode in DIARIZATION_MODES: break
             print('Bitte resident, with_asr oder serial wählen.')
+    asr_lead_ms = previous.get('AsrLeadMs', 4000)
     asr_model = previous.get('AsrModel', '')
     if 'asr' in assignments:
         for key, label in [('large-v3','Whisper Large v3'), ('turbo-int8','Whisper Large v3 Turbo')]:
@@ -306,8 +312,22 @@ def server_answers(previous=None):
             asr_model=ask('Whisper-Modell: large-v3 / turbo-int8',previous.get('AsrModel',''))
             if asr_model in ('large-v3','turbo-int8'): break
             print('Bitte large-v3 oder turbo-int8 wählen.')
+        choices = {'0,7': 700, '2': 2000, '4': 4000, '6': 6000, '8': 8000}
+        default = next((s for s, ms in choices.items() if ms == asr_lead_ms), '4')
+        print('Whisper-Vorlauf für Deutsch an allen Record-Arbeitsplätzen. Mehrsprachig bleibt bei 0,7 s.')
+        print('0,7 s sparsam für schwache Hardware oder viele Aufnahmen, 2 s reduziert, '
+              '4 s ausgewogen (empfohlen), 6 s erweitert, 8 s maximal.')
+        while True:
+            lead = ask('Whisper-Vorlauf in Sekunden (0,7 / 2 / 4 / 6 / 8)', default).replace('.', ',')
+            if lead in choices:
+                asr_lead_ms = choices[lead]
+                break
+            print('Bitte 0,7, 2, 4, 6 oder 8 wählen.')
+    standard = (ROOT/'prompt_documentation.txt').read_text()
     prompt = migrate_prompt(previous.get('PromptText'))
     second = previous.get('MultilingualPromptText')
+    if second:
+        second = upgrade_default_prompt(second, multilingual_template(standard), multilingual=True)
     if 'llm' in assignments:
         prompt = prompt_edit(prompt)
         second = prompt_edit(second or multilingual_template(prompt), multilingual=True)
@@ -340,7 +360,7 @@ def server_answers(previous=None):
         budget=previous['WslRamGiB']
     default_model=previous.get('DefaultModel')
     if default_model not in mapping.values():default_model=next(iter(mapping.values()),'')
-    cfg=dict(Version=VERSION,ServerRole=role,AsrModel=asr_model or 'large-v3',RemoteDiarUrl=remote_diar,Models=selected,DefaultModel=default_model,QualityModels=mapping,
+    cfg=dict(Version=VERSION,ServerRole=role,AsrLeadMs=asr_lead_ms,AsrModel=asr_model or 'large-v3',RemoteDiarUrl=remote_diar,Models=selected,DefaultModel=default_model,QualityModels=mapping,
         Profiles={k:dict(Mode='parallel' if k==parallel else 'serial') for k in selected},ParallelModel=parallel,AudioCache=previous.get('AudioCache','ram'),WslRamGiB=budget,
         ReanalysisUnload=reanalysis,GpuUuids=assignments,GpuIndex=gpu_index,EnabledFields=fields,PromptText=prompt,MultilingualPromptText=second,AuthEnabled=auth,AsrOnDemand=on_demand,DiarizationMode=diarization_mode,RemoteLlmUrl=remote,
         VerifyModelFiles=previous.get('VerifyModelFiles',True),ForceModelVerification=False)
@@ -355,6 +375,7 @@ def server_answers(previous=None):
         card = cards[uid]
         print(f"{GPU_ROLES[role_id]}: GPU {card['index']} — {card['name']} ({card['total']} MiB)")
     if 'asr' in assignments:
+        print('Whisper-Vorlauf für Deutsch · '+lead+' s')
         print('Whisper: '+asr_model+' INT8/FP32 · '+('erst bei Bedarf laden' if on_demand else 'beim Dienststart laden'))
     if 'diar' in assignments:
         print('Sprechertrennung: '+DIARIZATION_MODES[diarization_mode])
@@ -521,7 +542,7 @@ def install_selected(choice,answers,skip_packages,t2med,root,tid,record=None):
 def main():
     from installer import linux_suite
     from installer.linux_plan import INTENTS
-    parser=argparse.ArgumentParser(description='KienzleDoku 2.1.5 • Linux-Komplettpaket für Ubuntu x86_64')
+    parser=argparse.ArgumentParser(description='KienzleDoku 2.2.3 • Linux-Komplettpaket für Ubuntu x86_64')
     parser.add_argument('--self-test',action='store_true',help='Integrität und Modulkatalog prüfen')
     parser.add_argument('--plan',action='store_true',help='Auswahl ohne Systemänderungen prüfen')
     parser.add_argument('--components',choices=('client','server','both'),help='Voreinstellungen für Record und Commander')

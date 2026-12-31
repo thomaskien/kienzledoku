@@ -149,7 +149,7 @@ class PackageContract(unittest.TestCase):
         self.manifest = dict(
             schema=1,
             id="ocr",
-            version="4.1.1",
+            version="4.1.2",
             os="linux",
             arch="x86_64",
             role="server",

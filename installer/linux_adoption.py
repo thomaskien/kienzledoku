@@ -48,7 +48,7 @@ def adoption(info, name, intent, settings, confirm):
                 "Unbekannte SumUp-Installation. Konfiguration und Version prüfen.")
         flag, label = "adoptExisting", "SumUp"
     else:
-        require(info.get("installation") == "standalone" and version in ("1.0", "1.0.1", "1.0.2", "1.1.0"),
+        require(info.get("installation") == "standalone" and version in ("1.0", "1.0.1", "1.0.2", "1.1.0", "1.1.1"),
                 "Datenpflege • Alte Installation erkannt. Übernahme nicht möglich. Das iPad muss bei einer Neueinrichtung neu eingerichtet werden.")
         flag, label = "migrateStandalone", "Datenpflege"
     require(confirm(f"{label} {version} ist einzeln installiert. Bestand prüfen, sichern und übernehmen?"),

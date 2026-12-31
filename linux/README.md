@@ -1,4 +1,4 @@
-# KienzleDoku 2.1.5 für Linux
+# KienzleDoku 2.2.3 für Linux
 
 Lokales Testpaket für Ubuntu 24.04 und 26.04, jeweils x86_64. Alle KienzleDoku-Programme liegen bei. Ubuntu-Pakete, Python-Laufzeiten und ausgewählte KI-Modelle können beim Einrichten Internetzugang benötigen. Die vorige Installation und die Konfiguration vor dem Praxistest sichern.
 
@@ -7,14 +7,32 @@ Lokales Testpaket für Ubuntu 24.04 und 26.04, jeweils x86_64. Alle KienzleDoku-
 Die Prüfsummendatei neben das Archiv legen und die veröffentlichte bzw. separat erhaltene Prüfsumme vergleichen.
 
 ```bash
-sha256sum -c kienzledoku-2.1.5-linux-x86_64.tar.gz.sha256
-tar -xzf kienzledoku-2.1.5-linux-x86_64.tar.gz
-cd kienzledoku-2.1.5-linux-x86_64
+sha256sum -c kienzledoku-2.2.3-linux-x86_64.tar.gz.sha256
+tar -xzf kienzledoku-2.2.3-linux-x86_64.tar.gz
+cd kienzledoku-2.2.3-linux-x86_64
 ./install_linux.sh --self-test
 ./install_linux.sh
 ```
 
 Auf einem Arbeitsplatz und bei kombinierter Nutzung das Terminal als angemeldeter Desktopbenutzer öffnen. Der Installer fordert für die Systemschritte sudo an. Einen reinen Server kann root direkt einrichten. Für eine kombinierte Installation das Paket an einem für den Benutzer lesbaren Ort entpacken.
+
+## Version 2.2.3
+
+Installer, Record und Commander tragen die Versionsnummer 2.2.3. Der Linux-Funktionsumfang und die mitgelieferten Module entsprechen der Version 2.2.0.
+
+## Änderungen in 2.2.0
+
+- **Sozialanamnese** ist unter „Commander · Dokumentation“ auswählbar und standardmäßig ausgeschaltet. Bestehende Feldauswahlen bleiben erhalten. Im strukturierten Modus übergibt Record ein ausgefülltes Feld mit dem T2med-Kürzel `SOZ`. Das Kürzel `SON` gehört weiterhin zur Sonografie. Im Einzelblock gilt das gewählte gemeinsame Kürzel.
+- **Dosierungsvorschläge** erscheinen während der Aufnahme in Record. Zum Übernehmen den Vorschlag anklicken oder über den Stift eine eigene Formulierung eintragen. Bestätigte Änderungen erscheinen grün und lassen sich rückgängig machen. Ohne Auswahl bleibt der erkannte Wortlaut erhalten. Vor der Übernahme in T2med die Dokumentation prüfen.
+- **Whisper-Vorlauf** lässt sich auf dem Commander mit Whisper für alle verbundenen Arbeitsplätze einstellen. Für Deutsch stehen 0,7, 2, 4, 6 und 8 Sekunden zur Wahl. Voreingestellt sind 4 Sekunden. Bei mehrsprachigen Aufnahmen oder einem älteren Commander ohne diese Einstellung gelten 0,7 Sekunden.
+- **OCR 4.1.2** lässt die gesamte Prüfliste scrollen. Die Schaltfläche „Übernehmen“ bleibt oben rechts sichtbar.
+- **Datenpflege 1.1.1** vereinfacht das Bearbeiten von Telefonnummern und E-Mail-Adressen. Die primäre Nummer steht in T2med an erster Stelle. Gelöschte Kontakte lassen sich bis zum nächsten Schritt zurückholen. Die optionale IP-Beschränkung bleibt erhalten.
+
+### Update von Record und Commander
+
+Für den neuen Vorlauf und die lokale Korrektur beide Komponenten aktualisieren. Bei getrennten Servern legt der Whisper-Server den Vorlauf fest. „Sozialanamnese“ erst aktivieren, wenn die beteiligten Commander und Record-Arbeitsplätze das Feld unterstützen. Ältere Versionen können die neue Feldliste ablehnen.
+
+Record sendet den fertigen Gesprächstext an den Commander. Die Standardvorlagen für Deutsch und mehrsprachige Gespräche enthalten keine automatische Dosierungsregel mehr. Das Update erkennt die bisherigen unveränderten Vorlagen. Eigene Praxisvorlagen bleiben erhalten. Falls diese noch Anweisungen zur automatischen Korrektur enthalten, die Texte im Commander prüfen.
 
 ## Änderungen in 2.1.5
 
@@ -38,7 +56,7 @@ Befundwand 1.6.4 verwendet eine eigene Apache-Instanz. Der Dienst `kienzledoku-b
 
 Bei einer vorhandenen Befundwand „Auswahl aktualisieren“ wählen. Eine noch aktivierte alte Befundwand-Konfiguration unter `/etc/apache2/sites-enabled/kienzledoku-befundwand.conf` muss vor der Umstellung gesondert geprüft werden. Der Installer ändert keine fremden Webserver. Nach einer vollständig zurückgenommenen Erstinstallation die Befundwand über „Module installieren oder ergänzen“ auswählen. Die Komponente Commander kann dabei abgewählt bleiben.
 
-## Einrichten mit 2.1.5
+## Einrichten mit 2.2.3
 
 1. Im Startbildschirm die erkannten Module, Adressen und möglichen Portkonflikte prüfen. „Module installieren oder ergänzen“ wählen. „Praxisserver“ schlägt OCR, Datenpflege, Befundwand und SumUp vor. Ist Commander bereits eingerichtet, kann man auf diesem Weg die Fachmodule ergänzen, ohne die KI neu einzurichten. „KI-Server“ schlägt nur Commander mit KienzleBench vor.
 2. Die Auswahl mit den Pfeiltasten und der Leertaste anpassen oder Nummern mit Komma trennen. Enter übernimmt den angezeigten Vorschlag. Im Auswahlmenü bricht 0 ab. Z geht im Assistenten zurück und ? zeigt Hilfe. Die Rücktaste funktioniert auch über SSH. Bei der GPU-Auswahl bezeichnet die Nummer vor dem Eintrag die Menüzeile. GPU 0 ist eine gültige Karte.
@@ -53,7 +71,7 @@ Der Start von Commander hinterlässt keine Python-Cachedateien mehr im geprüfte
 
 ## Änderungen in 2.0.1
 
-- Record schaltet über den Globus zwischen Deutsch und Mehrsprachig um. Für beide Modi lässt sich die VAD-Pause getrennt festlegen. Commander bietet dafür zwei bearbeitbare Prompts. Das Update ersetzt den unveränderten alten Standardprompt durch die Fassung mit Dosierungsregel. Eigene Prompttexte bleiben erhalten.
+- Record schaltet über den Globus zwischen Deutsch und Mehrsprachig um. Für beide Modi lässt sich die VAD-Pause getrennt festlegen. Commander bietet dafür zwei bearbeitbare Prompts. Angepasste Vorlagen bleiben beim Update erhalten.
 - [Commander Universal](docs/universal.md) bietet Modellliste, Chat und WAV-Transkription unter `/universal/v1`. Es gilt der gleiche Token wie für Record. Ohne Token können alle Geräte mit Netzwerkzugriff Aufträge senden.
 - Record und Commander installieren KienzleBench 1.4 ohne Rückfrage. Auf einem kombinierten Rechner teilen sie sich das Programm. Beim Entfernen einer der beiden Komponenten bleibt es für die andere verfügbar.
 - Connect fordert am Desktop beim Speichern der geschützten Systemkonfiguration und beim Freigeben oder Widerrufen eines Zertifikats eine Administratorbestätigung über `pkexec` an. Bei Abbruch bleibt die bisherige Datei erhalten. Ohne grafischen Berechtigungsdialog kann die Administration `sudo /usr/local/bin/kienzleconnect --settings-headless` verwenden. Die Rechte von `/etc/kienzledoku` unverändert lassen.
@@ -64,10 +82,10 @@ Der Start von Commander hinterlässt keine Python-Cachedateien mehr im geprüfte
 | Komponente | Version | Verwendung |
 |---|---|---|
 | Connect | 2.2.0 | Zentrale Konfiguration und alleinige Zuordnung für `kienzledoku://` |
-| Record | 2.1.5 | Lokale Aufnahme im jeweiligen Benutzerkonto |
-| Commander | 2.1.5 | Optionaler KI-Server, HTTP 8185 |
-| OCR | 4.1.1 | HTTPS 8443, Schreibbetrieb ab Neuinstallation |
-| Datenpflege | 1.1.0 | HTTPS 8444, Zuordnung und Kopplung der iPads |
+| Record | 2.2.3 | Lokale Aufnahme im jeweiligen Benutzerkonto |
+| Commander | 2.2.3 | Optionaler KI-Server, HTTP 8185 |
+| OCR | 4.1.2 | HTTPS 8443, Schreibbetrieb ab Neuinstallation |
+| Datenpflege | 1.1.1 | HTTPS 8444, Zuordnung und Kopplung der iPads |
 | Befundwand | 1.6.4 | HTTPS 8445, interner Port 18765 oder lokaler Starter |
 | SumUp | 1.5.2 | HTTPS 8446, vorhandene Ports beim Update beibehalten |
 | SMS | 2.1.2 | Lokaler Linux-Starter, Einrichtung über das Anwendungsmenü |
@@ -81,6 +99,8 @@ Nur die Auswahl von Commander startet die KI-Einrichtung. Die GPU je Komponente,
 Bei SumUp die Wahl zwischen Simulation und Live-Betrieb kontrollieren. Das Beispiel für den Praxisserver simuliert Zahlungen und FHIR-Aufrufe. Im Live-Betrieb die Zugangsdaten bei der verdeckten Abfrage eingeben. SMS verwendet ein eigenes GTK-4-Fenster mit WebKitGTK 6.0 und funktioniert auch ohne Record. Die Einrichtung öffnet sich im Standardbrowser, beispielsweise Firefox. PHP wird nur für seven.io und FRITZ!Box direkt benötigt. Für den Test einen simulierten Anbieter verwenden.
 
 ### Datenpflege einrichten oder aktualisieren
+
+Nach dem Update auf 1.1.1 die Seite auf dem iPad einmal neu laden und die aktuelle Version prüfen.
 
 1. Auf dem Server „Auswahl aktualisieren“ und „Datenpflege“ wählen. Bei einer Erstinstallation „Module installieren oder ergänzen“ verwenden. Die bekannte Einzelinstallation bei Bedarf nach Prüfung übernehmen. Das Modul erhält vorhandene Freigaben für Altclients, Gerätekopplungen und Dienstschlüssel. Bei unbekannten Altformaten die Sicherung behalten und das iPad bei der Neueinrichtung erneut koppeln. Eine geänderte Server-IP mit abweichendem Zertifikat vor der Übernahme separat klären.
 2. „iPad-Verwaltung auf bestimmte IPs oder Netze beschränken?“ ist bei der Neueinrichtung mit **Nein** vorbelegt. Nur bei **Ja** die zugelassenen IPs oder Netze durch Kommas getrennt eingeben, etwa `10.1.1.5,10.1.2.0/24`. Der Server selbst bleibt zugelassen. Bei einem Update wird die bisherige Auswahl vorgeschlagen. Um eine frühere Beschränkung auf den Server aufzuheben, unter „Einstellungen ändern“ den Datenpflege-Server auswählen, die Frage mit **Nein** beantworten und den Plan bestätigen.

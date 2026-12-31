@@ -116,7 +116,7 @@ def installed(inv):
 
 
 def dashboard(inv, interfaces=None):
-    section("KienzleDoku 2.1.5 · Linux", "Bestand auf " + safe(socket.gethostname()))
+    section("KienzleDoku 2.2.3 · Linux", "Bestand auf " + safe(socket.gethostname()))
     for net in detect() if interfaces is None else interfaces:
         print(f"  {safe(net['interface'])} · {net['ip']} · {net['network']}")
     gpu = output(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"])
@@ -155,7 +155,7 @@ def dashboard(inv, interfaces=None):
 
 
 def report(p, tid, inv):
-    lines = ["KienzleDoku 2.1.5 · " + tid]
+    lines = ["KienzleDoku 2.2.3 · " + tid]
     section("Abschlussprüfung", "Wir prüfen den technischen Stand der gewählten Komponenten.")
     for c in p["components"]:
         name, role = c["name"], c["role"]

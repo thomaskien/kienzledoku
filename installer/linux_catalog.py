@@ -45,7 +45,7 @@ def freeze(payload, modules):
                     if b"core.restrict_management" not in code or b"core.NO_IP_RESTRICTION" not in code:
                         raise ValueError("Für Datenpflege fehlt die optionale IP-Beschränkung der iPad-Verwaltung.")
         if item["id"] == "befundwand" and item["sha256"] != BEFUNDWAND_164[item["role"]]:
-            raise ValueError("Für 2.1.5 wird das aktualisierte Befundwand-Paket 1.6.4 benötigt.")
+            raise ValueError("Für 2.2.3 wird das aktualisierte Befundwand-Paket 1.6.4 benötigt.")
         shutil.copyfile(path, dest / path.name)
         package(dest / path.name, item)
         entries[key] = item
@@ -59,7 +59,7 @@ def freeze(payload, modules):
             *payload.glob("libkienzledoku_product.so"),
         ]
     }
-    cat = dict(schema=1, version="2.1.5", versions=VERSIONS, packages=entries, programs=programs)
+    cat = dict(schema=1, version="2.2.3", versions=VERSIONS, packages=entries, programs=programs)
     path = dest / "catalog.json"
     path.write_text(json.dumps(cat, sort_keys=True, indent=2) + "\n")
     module = payload / "installer/linux_package.py"

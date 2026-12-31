@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import runpy
 from pathlib import Path
 import shutil
 import subprocess
@@ -23,7 +24,7 @@ def local_package(stage, output):
     info = json.loads(stage.read_bytes())
     payload = Path(info["stage"])
     if (
-        info["version"] != "2.1.5"
+        info["version"] != "2.2.3"
         or info["files"] != fingerprints(payload)
         or not info.get("plaintext_scan")
     ):
@@ -103,7 +104,9 @@ def local_package(stage, output):
                 assert "apache2.service" not in metadata["services"]
             checks.append("befundwand-1.6.4-" + role)
         assert catalog["versions"]["connect"] == "2.2.0"
-        assert catalog["versions"]["datenpflege"] == "1.1.0"
+        assert catalog["versions"]["datenpflege"] == "1.1.1"
+        assert catalog["versions"]["ocr"] == "4.1.2"
+        assert catalog["versions"]["record"] == catalog["versions"]["commander"] == info["version"]
         dp = catalog["packages"]["datenpflege.server"]
         with tarfile.open(root / "modules" / dp["file"]) as module:
             assert "server/public/devices.php" in module.getnames()
@@ -118,7 +121,16 @@ def local_package(stage, output):
         runtime = root / "server-windows/linux/runtime"
         prompt = (root / "prompt_documentation.txt").read_bytes()
         assert (runtime / "prompt_documentation.txt").read_bytes() == prompt
-        assert "Wirkstärke und Einnahmehäufigkeit" in prompt.decode()
+        assert "Wirkstärke und Einnahmehäufigkeit" not in prompt.decode()
+        assert (root / "kienzledoku_document.py").read_bytes() == (runtime / "kienzledoku_document.py").read_bytes()
+        document = runpy.run_path(str(root / "kienzledoku_document.py"))
+        assert "sozialanamnese" in document["DOCUMENT_FIELDS"]
+        assert "sozialanamnese" not in document["DEFAULT_DOCUMENT_FIELDS"]
+        assert document["DOCUMENT_CODES"]["sozialanamnese"] == "SOZ"
+        checks.append("optional-sozialanamnese")
+        assert "asr_lead_ms" in (runtime / "kienzledoku_commander/api.py").read_text()
+        assert "LiveCorrections" in (root / "kienzledoku_speech.py").read_text()
+        checks.append("record-local-corrections-whisper-lead")
         assert (root / "docs/universal.md").is_file()
         assert (runtime / "kienzledoku_commander/universal.py").is_file()
         assert "universal.dispatch(" in (runtime / "kienzledoku_commander/api.py").read_text()
