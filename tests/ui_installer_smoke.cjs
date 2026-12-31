@@ -167,6 +167,9 @@ async function mainScenario(browser, origin, fixture) {
 
     phase = 'model selection and active mapping';
     await clickNext(page);
+    assert.equal(await page.locator('#asr_lead_ms').inputValue(), '4000');
+    assert.equal(await page.locator('#asr_lead_ms option').count(), 5);
+    await page.locator('#asr_lead_ms').selectOption('700');
     assert.equal(await page.locator('#diarization_mode').inputValue(), 'serial');
     assert.equal(await page.locator('#diarization_mode option').count(), 3);
     await page.locator('#diarization_mode').selectOption('resident');
@@ -190,6 +193,10 @@ async function mainScenario(browser, origin, fixture) {
 
     phase = 'field choice, order and prompt reset';
     await clickNext(page);
+    const social = page.locator('#field-list input[value="sozialanamnese"]');
+    assert.equal(await social.isChecked(), false);
+    assert.deepEqual((await page.locator('#field-list input').evaluateAll(nodes => nodes.map(n => n.value))).slice(0,2), ['anamnese','sozialanamnese']);
+    await social.check();
     const ekg = page.locator('#field-list input[value="ekg"]');
     await ekg.check();
     const before = await page.locator('#field-list input[type="checkbox"]:checked').evaluateAll(elements => elements.map(element => element.value));
@@ -212,8 +219,10 @@ async function mainScenario(browser, origin, fixture) {
     const validates = fixture.requests.filter(request => request.path === '/api/validate');
     assert.equal(validates.length, 1);
     assert.equal(validates[0].body.fields.includes('ekg'), true);
+    assert.equal(validates[0].body.fields.includes('sozialanamnese'), true);
     assert.equal(validates[0].body.commander_token, '');
     assert.equal(validates[0].body.diarization_mode, 'with_asr');
+    assert.equal(validates[0].body.asr_lead_ms, 700);
     await page.screenshot({ path: path.join(artifactDirectory, '05-zusammenfassung.png'), fullPage: true });
 
     await page.getByRole('button', { name: 'Installieren', exact: true }).click();

@@ -1,5 +1,16 @@
 # Änderungsprotokoll
 
+## 2.2.3 · macOS
+
+- Die Versionsnummern von Installer, Record und Commander sind auf 2.2.3 angeglichen. Der Mac-Funktionsumfang und die mitgelieferten Module bleiben gegenüber 2.2.0 unverändert.
+
+## 2.2.0 · macOS
+
+- Whisper-Vorlauf für Deutsch im Commander-Assistenten einstellbar. Standard sind 4 Sekunden. Mehrsprachige Aufnahmen und ältere Commander ohne Vorlaufoption verwenden 0,7 Sekunden.
+- Record bietet lokale, rückgängig zu machende Dosierungsvorschläge. Die beiden Standardvorlagen verzichten auf die automatische Korrekturanweisung. Eigene Vorlagen bleiben erhalten.
+- Optionale Sozialanamnese als SOZ. Sonografie bleibt SON. Vorhandene Feldauswahlen bleiben erhalten.
+- OCR 4.1.2 für Apple Silicon und Hinweise zur Verbindung mit Datenpflege 1.1.1 über Connect 2.2.0.
+
 ## 2.1.5 · macOS
 
 - Versionsnummer von Installer, Record und Commander mit Linux und Windows abgeglichen. Der Funktionsumfang und die Versionen der übrigen Module bleiben gegenüber macOS 2.1.4 unverändert.

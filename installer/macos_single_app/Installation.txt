@@ -1,4 +1,4 @@
-KienzleDoku 2.1.5 für macOS
+KienzleDoku 2.2.3 für macOS
 
 1   „KienzleDoku Installer.app“ direkt im geöffneten DMG doppelklicken.
     Der Assistent kopiert die gewählten Apps selbst nach „Programme“.
@@ -107,7 +107,7 @@ Die lokale Befundwand 1.6.4 benötigt Poppler, z. B. brew install poppler.
 Für ein Update der lokalen App „Nur App aktualisieren“ wählen. Nutzt
 dieser Mac einen Praxisserver, bleibt die HTTPS-Adresse mit Port 8445
 erhalten. Den Server selbst unter Linux oder Windows aktualisieren.
-Lokale OCR setzt Apple Silicon mit Homebrew unter /opt/homebrew voraus.
+Lokale OCR 4.1.2 setzt Apple Silicon mit Homebrew unter /opt/homebrew voraus.
 Benötigte Programme für die lokale OCR
 brew install python@3.13 poppler ocrmypdf tesseract-lang qpdf unpaper
 Bei neuer lokaler OCR ist der Schreibbetrieb mit Einzelbestätigung
@@ -122,14 +122,14 @@ für die Anschlüsse sind OCR 8443, Datenpflege 8444, Befundwand 8445 und
 SumUp 8446. Simulation oder Livebetrieb von SumUp am Praxisserver
 festlegen. Für die spätere Einrichtung „Beibehalten“ wählen.
 
-Datenpflege 1.1.0 und iPads
+Datenpflege 1.1.1 und iPads
 
-Zuerst den Datenpflege-Server auf Linux auf 1.1.0 aktualisieren, dann
-Connect 2.2.0 auf den Arbeitsplätzen aktualisieren. Auch wenn Connect
-schon 2.2.0 anzeigt, „Nur App aktualisieren“ wählen, um die Hinweise und
-Fehlermeldungen aus dem Paket 2.1.5 zu übernehmen.
+Zuerst den Datenpflege-Server auf Linux auf 1.1.1 aktualisieren, dann
+in Connect 2.2.0 am Arbeitsplatz die Verbindung prüfen. Auf dem Mac
+bleibt das Protokoll datenpflege/1.1 erhalten. Die Änderungen an
+Telefonnummern und E-Mail-Adressen liefert der Linux-Dienst.
 
-Der Linux-Installer 2.1.5 bietet eine optionale IP-Beschränkung für die
+Der Linux-Installer 2.2.0 bietet eine optionale IP-Beschränkung für die
 iPad-Verwaltung. Bei einer Neueinrichtung ist sie ausgeschaltet. Ohne
 Beschränkung kann jeder Rechner mit Zugriff auf den Datenpflege-Dienst
 ohne Verwaltungs-PIN iPads für die gesamte Praxis hinzufügen oder löschen.
@@ -179,6 +179,29 @@ KienzleBench 1.4 wird sowohl mit Record als auch mit dem Commander
 eingerichtet. Start über den Installer oder die Record-Einstellungen. Die Serverinstallation und ihre Entfernung erfolgen unabhängig
 von den Arbeitsplatzmodulen im Commander-Assistenten.
 
+
+Neu in Record und Commander 2.2.0
+
+Bitte Record und Commander gemeinsam aktualisieren. Bei getrennten
+Servern stellen Sie den „Whisper-Vorlauf für Deutsch“ auf dem Mac mit
+Whisper im Bereich „Sprache“ ein. Alle verbundenen Arbeitsplätze
+verwenden diese Auswahl. Zur Wahl stehen 0,7, 2, 4, 6 und 8 Sekunden.
+Voreingestellt sind 4 Sekunden. Mehr Kontext kann die Erkennung
+verbessern und kostet Rechenzeit. Bei mehrsprachigen Aufnahmen oder
+einem älteren Commander ohne diese Option gelten 0,7 Sekunden.
+
+In Record können Sie Dosierungsvorschläge anklicken, über den Stift
+bearbeiten, die ursprüngliche Formulierung beibehalten oder eine
+Änderung rückgängig machen. Ohne Bestätigung bleibt das Transkript
+unverändert. Prüfen Sie die Dokumentation vor der Übernahme in T2med.
+Eigene Vorlagen bleiben beim Update erhalten. Prüfen Sie diese bei Bedarf
+auf bisherige Anweisungen zur automatischen Dosierungskorrektur.
+
+Unter „Dokumentation“ lässt sich nach „Anamnese“ die „Sozialanamnese“
+einschalten. Sie ist anfangs ausgeschaltet. Record überträgt ausgefüllte
+Sozialanamnesen im strukturierten Modus als Freitext mit dem Kürzel SOZ.
+Für Sonografie bleibt SON erhalten. Beim Einzelblock gilt weiter das
+gewählte gemeinsame Kürzel.
 
 Mehrsprachigkeit und Universalzugang
 

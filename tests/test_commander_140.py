@@ -152,7 +152,7 @@ class RemoteHTTPTests(unittest.TestCase):
         self.target_thread.start()
         self.addCleanup(self._stop, self.target, self.target_thread)
         target_url = "http://127.0.0.1:%d" % self.target.server_port
-        source_cfg = Settings(tier=8, remote_llm_url=target_url, remote_llm_token_env="SOURCE_140_TOKEN",
+        source_cfg = Settings(tier=8, asr_lead_ms=6000, remote_llm_url=target_url, remote_llm_token_env="SOURCE_140_TOKEN",
                               enabled_roles=("llm",))
         self.source_runtime = Runtime(source_cfg)
         self.source_commander = Commander(source_cfg, self.source_runtime)
@@ -182,6 +182,8 @@ class RemoteHTTPTests(unittest.TestCase):
         code, settings = self.call("/v1/documentation/settings")
         self.assertEqual(200, code)
         self.assertEqual(["anamnese", "notiz"], settings["fields"])
+        self.assertEqual(6000, settings["asr_lead_ms"])
+        self.assertNotIn("Automatischer Korrekturvorschlag", settings["prompt"])
         code, value = self.call("/v1/documentation/extract", {
             "transcript": "Synthetischer Remote-Test", "recording_finalized": True})
         self.assertEqual(200, code)

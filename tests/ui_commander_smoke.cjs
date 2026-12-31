@@ -56,7 +56,7 @@ const root = path.resolve(__dirname, '..');
     const expected = modern ? 'Angefordert: Sehr gründlich · Qwen · Erstellt mit: Sehr gründlich · Qwen' : 'Angefordert: Gründlich · Erstellt mit: Basis';
     await page.getByText(expected, { exact: true }).waitFor();
     if (!modern) await page.getByRole('status').filter({ hasText: 'Die Dokumentation wurde mit „Basis“ erstellt.' }).waitFor();
-    assert.deepEqual(await page.locator('.doc-field textarea').evaluateAll(nodes => nodes.map(n => n.name)), ['anamnese','befund','ekg','sonografie','therapie','prozedere','notiz']);
+    assert.deepEqual(await page.locator('.doc-field textarea').evaluateAll(nodes => nodes.map(n => n.name)), ['anamnese','sozialanamnese','befund','ekg','sonografie','therapie','prozedere','notiz']);
     await page.getByText('Technische Informationen', { exact: true }).click();
     assert.match(await page.locator('.prompt-tooltip summary').getAttribute('title'), /Synthetischer aktiver Prompt/);
     assert.match(await page.locator('#asr-server').getAttribute('class'), /loading/);

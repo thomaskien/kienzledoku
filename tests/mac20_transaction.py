@@ -168,7 +168,7 @@ with tempfile.TemporaryDirectory(prefix='kd suite ') as temp:
         assert refreshed['installed']['connect']=='2.2.0' and 'connect' not in refreshed['updates']
         assert cf.read_bytes()==saved and key.read_bytes()==b'old-test-key'
         assert refreshed['config']['modules']['datenpflege']==dp
-        print('PASS 2.1.3 to 2.1.5 Connect 2.2.0 content refresh, unchanged local defaults, CA and custom port')
+        print('PASS 2.1.3 to 2.2.3 Connect 2.2.0 content refresh, unchanged local defaults, CA and custom port')
     valid=cf.read_bytes()
     invalid=valid.replace(b'ipad-links',b'../wrong')
     assert valid!=invalid
@@ -176,7 +176,7 @@ with tempfile.TemporaryDirectory(prefix='kd suite ') as temp:
     assert 'neu einrichten' in invoke('state',fail=True) and cf.read_bytes()==invalid
     cf.write_bytes(valid)
     print('PASS custom port, CA, legacy aliases, default tablet and incompatible data protected')
-    assert state()['installerVersion']=='2.1.5'
+    assert state()['installerVersion']=='2.2.3'
     assert 'Connect wird noch' in invoke('plan',dict(command(),connectMode='remove'),True)
     enabled=state()['config']['modules']
     invoke('test-apply',command(datenpflege='off',sumup='off'))
@@ -210,8 +210,22 @@ with tempfile.TemporaryDirectory(prefix='kd suite ') as temp:
     assert tomllib.loads(rf.read_text())['connection']['mode']=='connect'
     old=cf.read_bytes()
     assert state()['installed']['befundwand']=='1.6.4'
-    assert state()['installed']['record']=='2.1.5'
+    assert state()['installed']['record']=='2.2.3'
     print('PASS migration and local roles')
+    if previous:=os.getenv('KD_PREVIOUS_215_ARCHIVES'):
+        before_roles, before_record = cf.read_bytes(), rf.read_bytes()
+        name=catalog['record']['name']
+        archive=Path(previous)/(name+'.zip')
+        assert hashlib.sha256(archive.read_bytes()).hexdigest()=='d9fcb3c23dbf0afe62e54f52a7121b9f8057d59c944adbc362b40e1f5e5b7075'
+        (apps/name).rename(tmp/('before-215-'+name))
+        run('ditto','-x','-k',archive,apps)
+        run('codesign','--verify','--deep','--strict',apps/name)
+        assert state()['installed']['record']=='2.1.5'
+        invoke('test-apply',dict(command(record='update'),connect=False,connectMode='keep'))
+        assert state()['installed']['record']=='2.2.3'
+        run('codesign','--verify','--deep','--strict',apps/name)
+        assert (cf.read_bytes(),rf.read_bytes())==(before_roles,before_record)
+        print('PASS 2.1.5 to 2.2.3 Record with unchanged profiles')
     if previous:=os.getenv('KD_PREVIOUS_21_ARCHIVES'):
         # Substitute the released 2.1 workstation apps inside the disposable
         # test directory and run the real app-only update.
@@ -232,10 +246,10 @@ with tempfile.TemporaryDirectory(prefix='kd suite ') as temp:
         invoke('test-apply',patch)
         assert cf.read_bytes()==before_roles and rf.read_bytes()==before_record
         patched=state()
-        assert patched['installed']['record']=='2.1.5' and patched['installed']['befundwand']=='1.6.4'
+        assert patched['installed']['record']=='2.2.3' and patched['installed']['befundwand']=='1.6.4'
         assert not set(patched['updates']).intersection(('record','befundwand'))
         run(apps/catalog['befundwand']['name']/'Contents/MacOS/befundwand','--check')
-        print('PASS 2.1 to 2.1.5 upgrade with Befundwand 1.6.3 to 1.6.4 and unchanged profiles')
+        print('PASS 2.1 to 2.2.3 upgrade with Befundwand 1.6.3 to 1.6.4 and unchanged profiles')
 
     vendor=apps/'KienzleDoku SMS.app/Contents/Resources/vendor'
     scripts=[vendor/('telepraxis-sms-'+name+'.php') for name in ('queue','worker')]

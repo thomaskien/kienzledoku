@@ -31,6 +31,22 @@ class InstallerTests(unittest.TestCase):
         isolated_hf.start(); self.addCleanup(isolated_hf.stop)
         self.cfg=core.defaults(HW,self.root)
     def tearDown(self): self.temp.cleanup()
+    def test_old_standard_prompts_only(self):
+        from kienzledoku_document import multilingual_template
+        standard = (Path(__file__).resolve().parents[1]/'prompt_documentation.txt').read_text(encoding='utf-8')
+        self.assertNotIn('Einnahmehäufigkeit', standard)
+        old = (Path(__file__).parent/'fixtures/prompt_before_record_corrections.txt').read_text(encoding='utf-8')
+        for suffix in ('', 'Praxiszusatz'):
+            prior = (old + suffix).replace('\n', '\r\n')
+            second = multilingual_template(old) + suffix
+            directory = self.root / 'commander'
+            directory.mkdir(exist_ok=True)
+            (directory/'prompt.txt').write_text(prior)
+            (directory/'prompt_multilingual.txt').write_text(second)
+            cfg = core.defaults(HW, self.root)
+            self.assertEqual(cfg['prompt'], prior if suffix else standard)
+            self.assertEqual(cfg['multilingual_prompt'], second if suffix else multilingual_template(standard))
+
     def test_default_models_and_privacy_options(self):
         self.assertEqual('http://10.0.83.140:8185',self.cfg['commander_url'])
         self.assertEqual(self.cfg['quality_models'],{'basis':'qwen4-q4','gruendlich':'gemma12-q8','sehr_gruendlich':'27b-q4'})
@@ -102,6 +118,20 @@ class InstallerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Patientenfenster'):
                 core.require_closed_record(self.root)
         core.require_closed_record(self.root)
+    def test_whisper_lead_persists_to_mac_commander(self):
+        from kienzledoku_commander.config import load_settings
+        self.assertEqual(4000, self.cfg['asr_lead_ms'])
+        path = self.root/'commander.toml'
+        for ms in (700, 2000, 4000, 6000, 8000):
+            (self.root/'installer.json').write_text(json.dumps({'asr_lead_ms':ms}))
+            cfg = core.defaults(HW, self.root)
+            with mock.patch.object(core,'hardware',return_value=HW):
+                path.write_text(core.commander_toml(cfg,self.root/'version',self.root))
+            self.assertEqual(ms, load_settings(path).asr_lead_ms)
+        for bad in (True, 4000., '4000', 3000):
+            with self.assertRaisesRegex(ValueError, 'Vorlauf'):
+                core.validate(dict(self.cfg, asr_lead_ms=bad), HW)
+
     def test_generated_server_roles_load_without_fake_llm_profiles(self):
         from kienzledoku_commander.config import load_settings
         for role,remote in [('full',''),('asr',''),('llm',''),('asr','http://192.0.2.5:8185')]:

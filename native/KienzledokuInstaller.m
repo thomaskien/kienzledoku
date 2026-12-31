@@ -2,7 +2,7 @@
 #import <WebKit/WebKit.h>
 #import "KienzledokuMenus.h"
 
-static NSString *const KienzledokuInstallerVersion = @"2.1.5";
+static NSString *const KienzledokuInstallerVersion = @"2.2.3";
 
 @interface KienzledokuInstallerDelegate : NSObject
     <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler>

@@ -1,7 +1,7 @@
-"""Build both Finder disk images with one byte-identical Universal 2.1.5 client.
+"""Build both Finder disk images with one byte-identical Universal 2.2.3 client.
 
 Build environment: macOS, CPython 3.12, dmgbuild 2.0.0 and Pillow.
-Input: verified Universal 1.9.2 vendor libraries and the approved component sources.
+Input: verified Universal 1.9.2 vendor libraries and the verified 2.1.5 client DMG and the approved OCR 4.1.2 archive.
 """
 import argparse
 import base64
@@ -23,7 +23,7 @@ from installer.bench_bundle import include
 BASE_HASH = '4f520e8f5684d067dc6db0ececc8fdb121d505c7f3ed50474798ede40a82c8bc'
 APP = 'KienzleDoku record.app'
 WIZARD = 'Commander installieren.app'
-INSTALLER_VERSION = '2.1.5'
+INSTALLER_VERSION = '2.2.3'
 CLIENT_DMG = f'KienzleDoku-{INSTALLER_VERSION}-macOS-Universal-nur-Client.dmg'
 SERVER_DMG = f'KienzleDoku-{INSTALLER_VERSION}-macOS-Apple-Silicon-mit-Serverkomponente.dmg'
 
@@ -126,10 +126,11 @@ def module_plist(c, binary, identifier, name, version):
 
 # Already signed component packages. Same version numbers may have different bytes.
 PREBUILT = {
-    'sms': '62eb0f92b5137f0a09d68253a45f82aa61aaacd9893e755879f95a7d1ee30a21',
+    'connect': '31036f5c310dbb538ad516337ec66b55737e1b40d1292301c39f30f8c9d06da0',
+    'sms': '015b9e0ad6c2dfe9454107c8edf720093e696a8d9c18c5d0c5791b18dfa4bcda',
     'befundwand': 'ab4dc2ab35636b14f0bc69fd6ee93f6b273c50e1e00d2799f1679a5f00a26878',
     'diktat': '1107d9b4d833ebcbcb08120fdc5bcea0e1dd470da110ac616d09d49323cd5c62',
-    'ocr': 'ce5909e20d014044c9c8370e4b60787c412494be181494b1f438ec3290690156',
+    'ocr': '02a98f1cd16e3494ff4c9c2a349a4171be143d350865e8783f8c97ed8f93824f',
 }
 
 
@@ -138,19 +139,17 @@ SMS_CODE = ('telepraxis-sms-queue.php', 'telepraxis-sms-worker.php')
 
 
 def import_packages(project, work, previous):
-    sources = {
-        'sms':project/'dist/kienzledoku-sms-2.1.2/macos',
-        'befundwand':project/'_kienzledoku-browse/befundwand-1.6.4-macos-universal',
-        'diktat':previous, 'ocr':previous,
-    }
+    import json
+    catalog = json.loads((previous/'catalog.json').read_text())
+    ocr = project.parent/'kienzledoku-ocr/dist/kienzledoku-ocr-4.1.2-macos-arm64.zip'
     target=work/'imported'
     target.mkdir(exist_ok=True)
     for id,expected in PREBUILT.items():
         name=NAMES[id]
-        source=sources[id]/(name+'.zip')
+        source=ocr if id=='ocr' else previous/(name+'.zip')
         if sha(source)!=expected:
             raise ValueError('Abweichendes Modularchiv '+name)
-        archive=target/source.name
+        archive=target/(name+'.zip')
         shutil.copyfile(source,archive)
         if sha(archive)!=expected: raise ValueError(name)
         run('ditto','-x','-k',archive,work/'pkgs')
@@ -162,26 +161,29 @@ def import_packages(project, work, previous):
                 script=app/'Contents/Resources/vendor'/file
                 if script.is_symlink() or not script.is_file() or not script.resolve().is_relative_to(app.resolve()):
                     raise ValueError('SMS-Code nicht eindeutig erkannt.')
-                script.chmod(0o644)
-            run('codesign','--verify','--strict','--deep',app)
-        if id in ('sms','befundwand'):
-            supplied=sources[id]/('catalog.json' if id=='sms' else 'befundwand.json')
-            import json
-            meta=json.loads(supplied.read_text())[id]
+                if script.stat().st_mode & 0o777 != 0o644:
+                    raise ValueError('Abweichende SMS-Dateirechte.')
+        if id == 'ocr':
+            if (info['CFBundleIdentifier'],info['CFBundleShortVersionString'],info['CFBundleExecutable']) != (
+                    'de.kienzledoku.ocr','4.1.2','kienzledoku-ocr'):
+                raise ValueError('Abweichendes OCR-Modul.')
+        else:
+            meta=catalog[id]
             if (meta['sha256'],meta['name'],meta['version'],meta['identifier'],meta['executable'])!=(
                 expected,name,info['CFBundleShortVersionString'],info['CFBundleIdentifier'],info['CFBundleExecutable']):
                 raise ValueError('Abweichender Katalogeintrag '+name)
 
 
 def modules(project,work):
-    previous=project/'dist/macos-2.0/KienzleDoku-2.0-macOS-Universal-nur-Client.dmg'
-    if sha(previous)!='5714c34427b6dd199b8edead695faddb77fea5590acfa2f9f43741dcdcbe2aac':
-        raise ValueError('Geprüfte 2.0-Beilage für OCR und Diktat fehlt.')
+    previous=project/'dist/macos-2.1.5/KienzleDoku-2.1.5-macOS-Universal-nur-Client.dmg'
+    if sha(previous)!='262ae1dab2aca929da909bf70a114711667ad897be64cb4133a26db1c738f6e0':
+        raise ValueError('Geprüfte Client-DMG 2.1.5 für Connect, SMS, Befundwand und Diktat fehlt.')
     mount=work/'previous'
     mount.mkdir()
     run('hdiutil','attach','-nobrowse','-readonly','-mountpoint',mount,previous)
     try:
-        import_packages(project,work,mount/'KienzleDoku Module.app/Contents/Resources')
+        run('codesign','--verify','--deep','--strict',mount/MANAGER)
+        import_packages(project,work,mount/MANAGER/'Contents/Resources')
     finally:
         run('hdiutil','detach',mount)
     assemble_client(work/'runtime',work/'pkgs')
@@ -202,7 +204,7 @@ def archives(work):
         run('codesign','--verify','--strict','--deep',app)
         info=plistlib.loads((app/'Contents/Info.plist').read_bytes())
         archive=out/(name+'.zip')
-        if id in PREBUILT and id != 'sms':
+        if id in PREBUILT:
             shutil.copyfile(work/'imported'/archive.name,archive)
             if sha(archive)!=PREBUILT[id]: raise ValueError(name)
         else:
@@ -291,7 +293,7 @@ def compile_manager(work):
         parts.append(part)
     run('lipo','-create',*parts,'-output',work/'manager')
 
-def build_all(project,base,work,key,output):
+def build_all(project,base,work,output):
     if sys.platform!='darwin' or sys.version_info[:2]!=(3,12) or sha(base)!=BASE_HASH:
         raise ValueError('Verifizierte Universal-Client-DMG 1.9.2 und CPython 3.12 auf macOS erforderlich.')
     if any((output/f).exists() for f in (CLIENT_DMG,SERVER_DMG)):
@@ -307,7 +309,7 @@ def build_all(project,base,work,key,output):
         run('ditto','--norsrc','--noextattr',mount/'KienzleDoku.app',work/'runtime/KienzleDoku.app')
     finally:
         run('hdiutil','detach',mount)
-    run(sys.executable,'-B',ROOT/'installer/build_connect_app.py',work/'pkgs','--product-key-file',key)
+    (work/'pkgs').mkdir()
     modules(project,work)
     compile_manager(work)
     archives(work)
@@ -319,7 +321,7 @@ def build_all(project,base,work,key,output):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    for name in ('project','base','work','key','output'):
+    for name in ('project','base','work','output'):
         parser.add_argument('--'+name,required=True,type=Path)
     args=parser.parse_args()
     build_all(**{k:v.resolve() for k,v in vars(args).items()})

@@ -9,9 +9,10 @@ class PromptTests(unittest.TestCase):
             hw = {'ram_gib':32,'server_supported': True}
             def read(): return core.defaults(hw,Path(home))['prompt']
             new = read()
-            self.assertEqual(new.count('402-mal'),1)
+            self.assertNotIn('402-mal', new)
             p.parent.mkdir()
-            old=''.join(line for line in new.splitlines(True) if '402-mal' not in line)
+            old=(Path(__file__).parent/'fixtures/prompt_before_record_corrections.txt').read_text()
+            self.assertIn('402-mal',old)
             p.write_text(old)
             self.assertEqual(read(),new)
             for custom in [old+' ', ' Sondertext\r\n\r\n', 'individuell']:

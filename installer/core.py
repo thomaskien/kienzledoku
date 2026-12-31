@@ -25,16 +25,16 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from kienzledoku_document import DEFAULT_DOCUMENT_FIELDS, DOCUMENT_FIELDS, DOCUMENT_LABELS, validate_fields, multilingual_template
+from kienzledoku_document import DEFAULT_DOCUMENT_FIELDS, DOCUMENT_FIELDS, DOCUMENT_LABELS, validate_fields, multilingual_template, upgrade_default_prompt
 from kienzledoku_product_key import production_build
 from kienzledoku_config import DEFAULT_COMMANDER_URL
 
 from installer import mac_memory, mac_model_cleanup
 from kienzledoku_commander.config import MAC_LLAMA_PROFILES
 
-VERSION = '2.1.5'
+VERSION = '2.2.3'
 SEPARATE_CLIENT = (ROOT.parent / 'commander-installer').is_file()
-from installer.options import SERVER_ROLES, ASR_MODELS, roles, local_role
+from installer.options import SERVER_ROLES, ASR_MODELS, asr_lead_label, roles, local_role
 GRADES = ('basis', 'gruendlich', 'sehr_gruendlich')
 GRADE_LABELS = dict(zip(GRADES, ('Basis', 'Gründlich', 'Sehr gründlich')))
 DIARIZATION_MODES = {'resident':'Immer geladen', 'with_asr':'Zusammen mit Whisper', 'serial':'Seriell'}
@@ -96,6 +96,7 @@ def huggingface_token(support):
 def defaults(hw=None, support=None):
     hw, support = hw or hardware(), support or support_dir()
     chosen = [m['id'] for m in CATALOG if m['default'] and hw['ram_gib'] >= m['min_ram_gib']]
+    standard = (ROOT/'prompt_documentation.txt').read_text()
     cfg = dict(mode='server' if SEPARATE_CLIENT else ('combined' if hw['server_supported'] else 'client'), server_role='full',
                connection_mode='connect', t2med_url='https://127.0.0.1:16567/aps/fhir/api/r4',
                t2med_insecure=False, commander_url=DEFAULT_COMMANDER_URL, commander_token='',
@@ -103,9 +104,12 @@ def defaults(hw=None, support=None):
                remote_llm_url='', remote_llm_token='', remote_diar_url='', remote_diar_token='', asr_model='large-v3', selected_models=chosen,
                quality_models={m['quality']: m['id'] for m in CATALOG if m['id'] in chosen},
                reanalysis_unload='if_needed', default_model='', parallel_model='', cleanup_models=[], cleanup_confirmed=False,
+               asr_lead_ms=4000,
                memory_mode='serial', diarization_mode='serial', asr_on_demand=True, diarization=True, hf_token='',
-               fields=list(DEFAULT_DOCUMENT_FIELDS), multilingual_prompt=None, prompt=(ROOT/'prompt_documentation.txt').read_text())
+               fields=list(DEFAULT_DOCUMENT_FIELDS), multilingual_prompt=None, prompt=standard)
     saved = support / 'installer.json'
+    # The running Commander may have been adjusted independently of the wizard.
+    policy_path = support/'commander/config.toml'
     if saved.is_file():
         try:
             previous = json.loads(saved.read_text())
@@ -130,17 +134,31 @@ def defaults(hw=None, support=None):
                        t2med_insecure=old['connection']['allow_insecure_tls'], commander_url=old['commander']['url'])
     except (OSError, ValueError):
         pass
+    try:
+        policy = tomllib.loads(policy_path.read_text()).get('policy', {})
+        if isinstance(policy, dict):
+            if 'asr_lead_ms' in policy:
+                asr_lead_label(policy['asr_lead_ms'])
+                cfg['asr_lead_ms'] = policy['asr_lead_ms']
+            if isinstance(policy.get('enabled_fields'), list):
+                cfg['fields'] = list(validate_fields(policy['enabled_fields']))
+    except (OSError, ValueError):
+        pass
     second = support/'commander/prompt_multilingual.txt'
     prompt = support/'commander/prompt.txt'
     if prompt.is_file():
         cfg['prompt'] = prompt.read_bytes().decode('utf-8')
     # Only migrate the byte-identical shipping default from 1.9.2.
     if isinstance(cfg['prompt'],str) and hashlib.sha256(cfg['prompt'].encode()).hexdigest() == '09d490f880398b780ad3bc25c77cd201f7c87a379646e43ce71ad01eb47d306b':
-        cfg['prompt'] = (ROOT/'prompt_documentation.txt').read_text()
+        cfg['prompt'] = standard
+    cfg['prompt'] = upgrade_default_prompt(cfg['prompt'], standard)
     if second.is_file():
         cfg['multilingual_prompt'] = second.read_bytes().decode('utf-8')
     elif cfg['multilingual_prompt'] is None:
         cfg['multilingual_prompt'] = multilingual_template(cfg['prompt'])
+    if isinstance(cfg['multilingual_prompt'], str):
+        cfg['multilingual_prompt'] = upgrade_default_prompt(
+            cfg['multilingual_prompt'], multilingual_template(standard), multilingual=True)
     if SEPARATE_CLIENT and cfg['mode'] == 'client':
         cfg['mode'] = 'server'
     cfg['hf_token'] = huggingface_token(support)
@@ -148,7 +166,7 @@ def defaults(hw=None, support=None):
 
 
 RESUME_FILE = 'Commander-Auswahl-2.1.json'
-RESUME_FIELDS = ('asr_model','diarization','memory_mode','asr_on_demand','diarization_mode',
+RESUME_FIELDS = ('asr_model','asr_lead_ms','diarization','memory_mode','asr_on_demand','diarization_mode',
                  'selected_models','quality_models','parallel_model','default_model','reanalysis_unload','listen_port')
 
 
@@ -158,7 +176,9 @@ def resume_choice(support, hw):
         if path.is_symlink() or not path.is_file() or path.stat().st_size > 16384:
             return None
         values = json.loads(path.read_text())
-        if not isinstance(values, dict) or set(values) != set(RESUME_FIELDS):
+        # A saved 2.1 selection had no lead field. Keep the current value in that case.
+        if not isinstance(values, dict) or set(values) not in (
+                set(RESUME_FIELDS), set(RESUME_FIELDS) - {'asr_lead_ms'}):
             return None
         candidate = defaults(hw, support)
         candidate.update(values)
@@ -222,6 +242,7 @@ def validate(cfg, hw=None):
     if not isinstance(cfg,dict): raise ValueError('Installationsauswahl fehlt.')
     allowed=set(defaults(hw,Path('/nonexistent')))
     if set(cfg)!=allowed: raise ValueError('Unvollständige oder unbekannte Installationseinstellungen.')
+    asr_lead_label(cfg['asr_lead_ms'])
     for field,choices in [('mode',('client','server','combined')),('server_role',tuple(SERVER_ROLES)),('asr_model',ASR_MODELS),('connection_mode',('direct','connect')),('network',('local','lan')),('memory_mode',('serial','parallel')),('diarization_mode',tuple(DIARIZATION_MODES))]:
         if cfg[field] not in choices: raise ValueError('Ungültige Auswahl: '+field)
     if SEPARATE_CLIENT and cfg['mode'] == 'client':
@@ -302,7 +323,7 @@ def plan(cfg,hw=None):
                       'Sprechertrennung auf dem Mac: ca. 6 GB Arbeitsreserve einplanen (Richtwert, abhängig vom Gespräch).']
         if cfg['remote_llm_url']: lines += ['LLM über '+cfg['remote_llm_url']]
         if cfg['remote_diar_url']: lines += ['Sprechertrennung über '+cfg['remote_diar_url']]
-        if local_role(cfg,'asr'): lines += ['Whisper: '+('Large v3 Turbo · 8 Bit (MLX)' if cfg['asr_model']=='turbo-int8' else 'Large v3')]
+        if local_role(cfg,'asr'): lines += [asr_lead_label(cfg['asr_lead_ms']), 'Whisper: '+('Large v3 Turbo · 8 Bit (MLX)' if cfg['asr_model']=='turbo-int8' else 'Large v3')]
     if llm:
         by_id={m['id']:m for m in CATALOG}
         lines += [GRADE_LABELS[g]+': '+by_id[m]['label'] for g,m in cfg['quality_models'].items()]
@@ -394,6 +415,7 @@ def commander_toml(cfg,version_root,support):
           '', '[gpu]', 'vram_gib = '+str(tier), '', '[policy]', 'memory_mode = '+q(cfg['memory_mode']),
           'diarization_mode = '+q(cfg['diarization_mode']), 'reanalysis_unload = '+q(cfg['reanalysis_unload']),
           'resident_model = '+q(resident if local_llm and cfg['memory_mode']=='parallel' else ''),
+          'asr_lead_ms = '+str(cfg['asr_lead_ms']),
           'asr_on_demand = '+str(cfg['asr_on_demand']).lower(),'enabled_roles = '+json.dumps(enabled),
           'enabled_fields = '+json.dumps(cfg['fields']),
           'default_quality = '+q(default_grade if local_llm else 'auto'),

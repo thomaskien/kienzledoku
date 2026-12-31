@@ -255,6 +255,27 @@ class LocalHTTPTests(unittest.TestCase):
         self.request('POST','/action','do=write&csrf=wrong',{'Cookie':self.cookie})
         self.client.write_documentation.assert_not_called()
 
+    def test_correction_is_local_and_stop_handles_a_duplicate_pending_click(self):
+        manager = self.state.speech
+        manager.status = record.STATUS_RECORDING
+        manager.stop_event = threading.Event()
+        manager._handle_event(dict(type='final_block', block_id=1, text='ASS 101-mal täglich.'))
+        entry = manager.snapshot()['live_corrections'][0]
+        action = dict(do='speech_correction', id=entry['id'], choice='accept')
+        self.assertEqual(self.request('POST','/action',urllib.parse.urlencode(action),
+                                     {'Cookie':self.cookie})[0], 403)
+        self.assertEqual(self.post(dict(action, id='unknown'))[0], 400)
+        self.assertEqual(self.post(dict(action, choice='edit', value='  '))[0], 400)
+        self.assertEqual(manager.live_transcript, 'ASS 101-mal täglich.')
+        code, result, _ = self.post(dict(action, value='ignored'))
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(result)['live_transcript'], 'ASS 100 einmal täglich.')
+        self.post(dict(do='speech_stop', pending_id=entry['id'], pending_choice='accept', pending_value=''))
+        self.assertTrue(manager.stop_event.is_set())
+        self.assertEqual(manager.live_transcript, 'ASS 100 einmal täglich.')
+        self.assertEqual(self.post(dict(action, choice='undo'))[0], 400)
+        self.client.write_documentation.assert_not_called()
+
     def test_status_carries_live_umlauts_and_patient_without_reloading_page(self):
         text = 'Ärztliche Äußerung: Öl, Füße, Übelkeit – α.'
         self.state.speech.live_transcript = text

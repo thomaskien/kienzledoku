@@ -950,6 +950,143 @@ WINDOWS_STATUS_JS = """
   fitStatusHeader();
 """
 
+LIVE_CORRECTIONS_JS = r"""
+  const live = document.getElementById('live-transcript');
+  const panel = document.getElementById('live-corrections');
+  const rows = document.getElementById('correction-rows');
+  const pending = new Map();
+  function includePendingChoices(body) {
+    for (const {id, choice, value} of pending.values()) {
+      body.append('pending_id', id);
+      body.append('pending_choice', choice);
+      body.append('pending_value', value);
+    }
+  }
+  // Stop immediately even if the local click request is still in flight.
+  document.querySelector('button[value="speech_stop"]')?.form.addEventListener(
+    'formdata', event => includePendingChoices(event.formData));
+  let liveRevision = -1;
+
+  function element(tag, text, className = '') {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.textContent = text;
+    return node;
+  }
+
+  function correctionRow(row, item, editing = false) {
+    row.dataset.state = item.state;
+    const original = element('div', '', 'original');
+    if (item.context) original.append(element('strong', item.context));
+    original.append(item.original);
+    row.replaceChildren(original, element('span', '→', 'arrow'));
+
+    function button(label, click, neutral = false) {
+      const button = element('button', label, neutral ? 'neutral' : '');
+      button.type = 'button';
+      button.onclick = click;
+      row.append(button);
+      return button;
+    }
+
+    async function send(choice, value) {
+      row.querySelector('.correction-error')?.remove();
+      const controls = row.querySelectorAll('button, input');
+      controls.forEach(control => control.disabled = true);
+      try {
+        const body = new URLSearchParams({csrf, do:'speech_correction', id:item.id, choice, value});
+        const response = await fetch('/action', {method:'POST', body});
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        renderLive(result);
+      } catch (error) {
+        controls.forEach(control => control.disabled = false);
+        const warning = element('span', error.message || 'Auswahl konnte nicht gespeichert werden.', 'correction-error');
+        warning.setAttribute('role','alert');
+        row.append(warning);
+      }
+    }
+
+    function choose(action, value = '') {
+      const decision = {id:item.id, choice:action, value};
+      pending.set(item.id, decision);
+      send(action, value).finally(() => {
+        if (pending.get(item.id) === decision) pending.delete(item.id);
+      });
+    }
+
+    if (item.state !== 'open') {
+      const kept = item.state === 'keep';
+      row.append(element('span', kept ? 'Original beibehalten' : '✓ ' + item.replacement,
+        kept ? 'correction-result' : 'correction-result applied'));
+      button('Rückgängig', () => choose('undo'), true);
+    } else if (editing) {
+      const input = document.createElement('input');
+      input.setAttribute('aria-label', 'Eigene Korrektur für ' + item.original);
+      input.maxLength = 120;
+      input.value = item.suggestion;
+      input.oninput = event => event.stopPropagation();
+      const apply = () => choose('edit', input.value);
+      const cancel = () => correctionRow(row, item);
+      input.onkeydown = event => {
+        if (event.isComposing) return;
+        if (event.key === 'Enter') apply();
+        if (event.key === 'Escape') cancel();
+      };
+      row.append(input);
+      button('Übernehmen', apply);
+      button('Abbrechen', cancel, true);
+      input.select();
+    } else {
+      button('✓ ' + item.suggestion, () => choose('accept'));
+      const pencil = button('✎', () => correctionRow(row, item, true), true);
+      pencil.title = 'Vorschlag bearbeiten';
+      pencil.setAttribute('aria-label', pencil.title);
+      button('Original lassen', () => choose('keep'), true);
+    }
+  }
+
+  function renderLive(data) {
+    if (!live || data.live_revision <= liveRevision) return;
+    const follow = liveRevision < 0 || live.scrollHeight - live.clientHeight - live.scrollTop < 24;
+    liveRevision = data.live_revision;
+    const items = data.live_corrections || [];
+    const text = data.live_transcript || '';
+    if (!items.length) {
+      live.textContent = text;
+    } else {
+      // Python offsets count Unicode code points, even for characters outside the BMP.
+      const chars = Array.from(text);
+      const fragment = document.createDocumentFragment();
+      let cursor = 0;
+      for (const item of items) {
+        if (item.state === 'keep') continue;
+        fragment.append(chars.slice(cursor, item.start).join(''));
+        fragment.append(element('mark', chars.slice(item.start, item.end).join(''),
+          item.state === 'open' ? '' : 'applied'));
+        cursor = item.end;
+      }
+      fragment.append(chars.slice(cursor).join(''));
+      live.replaceChildren(fragment);
+    }
+    panel.hidden = !items.length;
+    const open = items.filter(item => item.state === 'open').length;
+    panel.querySelector('output').textContent = open + ' offen';
+    // Keep an active editor and its cursor intact while new audio blocks arrive.
+    const existing = new Map(Array.from(rows.children, row => [row.dataset.id, row]));
+    items.forEach((item, index) => {
+      const row = existing.get(item.id) || element('div', '', 'correction-row');
+      existing.delete(item.id);
+      row.dataset.id = item.id;
+      if (row.dataset.state !== item.state) correctionRow(row, item);
+      if (rows.children[index] !== row) rows.insertBefore(row, rows.children[index] || null);
+    });
+    existing.forEach(row => row.remove());
+    if (follow) live.scrollTop = live.scrollHeight;
+  }
+
+"""
+
 CSS = """
 * { box-sizing:border-box; }
 html, body { min-height:100%; }
@@ -984,8 +1121,34 @@ h1 { display:flex; align-items:baseline; gap:9px; margin:0; white-space:nowrap; 
 .panel { display:flex; flex-direction:column; min-width:0; min-height:0; border:1px solid #dedee3; border-radius:11px; padding:12px; background:#fff; }
 .panel-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
 .panel form { display:flex; flex-direction:column; flex:1; min-height:0; }
-textarea { width:100%; padding:9px 10px; border:1px solid #c7c7cc; border-radius:8px; font:14px/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; resize:none; color:inherit; background:white; }
+textarea, .live-text { width:100%; padding:9px 10px; border:1px solid #c7c7cc; border-radius:8px; font:14px/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; resize:none; color:inherit; background:white; }
 .live-text, .diarization { flex:1; min-height:0; background:#fafafc; }
+.live-area { display:flex; flex:1 1 0; min-height:0; flex-direction:column; gap:10px; }
+.live-area .live-text { white-space:pre-wrap; overflow:auto; overflow-wrap:anywhere; }
+.live-area mark { color:#754700; background:#ffedb9; border-radius:3px; }
+.live-area mark.applied, .live-corrections .applied { color:#126234; background:#daf5e4; }
+.live-corrections { flex:none; max-height:min(230px,44%); background:#fffcf5; border:1px solid #edcd88; border-radius:10px; overflow:auto; font-size:13px; }
+.correction-heading { display:flex; align-items:center; gap:6px 10px; flex-wrap:wrap; padding:9px 12px; color:#754700; background:#fff4d9; position:sticky; top:0; }
+.correction-heading output { background:#ffe3a3; border-radius:12px; padding:2px 8px; font-size:12px; font-weight:600; }
+.correction-heading .small { margin-left:auto; color:#685837; }
+.correction-row { display:flex; align-items:center; gap:7px; padding:8px 12px; flex-wrap:wrap; border-top:1px solid #f0dfb8; overflow-wrap:anywhere; }
+.correction-row .original { flex:0 1 27%; min-width:155px; }
+.correction-row .original strong { display:block; margin-bottom:2px; }
+.correction-row .arrow { color:#936b27; }
+.correction-row button, .correction-row input, .correction-result { padding:7px 10px; border-radius:7px; max-width:100%; }
+.correction-row button { background:#0068cf; }
+.correction-row button:hover { filter:brightness(.93); }
+.correction-row button.neutral { background:white; color:#37373d; border:1px solid #d2d2d7; }
+.correction-row button:last-child { margin-left:auto; }
+.correction-row input { flex:1; min-width:150px; }
+.correction-result { font-weight:600; }
+.correction-error { color:#a51b16; flex-basis:100%; }
+@media (max-width:680px) {
+  .correction-row .original { flex-basis:100%; }
+  .correction-row .arrow { display:none; }
+  .correction-heading .small { flex-basis:100%; }
+  .correction-row button, .correction-row input { padding:7px; }
+}
 .documentation-grid { display:grid; grid-auto-rows:minmax(68px,1fr); gap:6px; flex:1; min-height:0; }
 .doc-field { display:flex; flex-direction:column; min-height:0; }
 label.block { display:block; margin:0 0 3px; font-size:11px; font-weight:750; letter-spacing:.045em; color:#55555a; }
@@ -1242,7 +1405,16 @@ def page_html(state):
             {action}
           </div>
           <div class="small">Mikrofon: <span id="speech-device">{device}</span></div>
-          <textarea id="live-transcript" class="live-text" readonly aria-label="Live-Transkript">{live_transcript}</textarea>
+          <div class="live-area">
+            <div id="live-transcript" class="live-text" role="region" tabindex="0" aria-label="Live-Transkript">{live_transcript}</div>
+            <section id="live-corrections" class="live-corrections" aria-label="Mögliche Korrekturen" hidden>
+              <div class="correction-heading">
+                <strong>Mögliche Korrekturen</strong><output aria-live="polite"></output>
+                <span class="small">Ohne Auswahl bleibt das Original.</span>
+              </div>
+              <div id="correction-rows"></div>
+            </section>
+          </div>
         </section>
         """.format(
             recording_dot=recording_dot,
@@ -1487,6 +1659,7 @@ def page_html(state):
 (function() {{
   const initialStatus = {initial_status};
   const csrf = {csrf_json};
+  {live_corrections_script}
   const vadToggle = document.getElementById('vad-enabled');
   const multilingualToggle = document.getElementById('multilingual');
   const pauseSlider = document.getElementById('vad-pause');
@@ -1603,7 +1776,11 @@ def page_html(state):
     if(response.ok) {{ if(window.chrome && window.chrome.webview) window.chrome.webview.postMessage('record-close'); else window.close(); }}
   }}
   window.addEventListener('kienzledoku-close-request', closeRequested);
-  window.addEventListener('kienzledoku-audio-interrupted', () => fetch('/action', {{method:'POST', body:new URLSearchParams({{csrf, do:'speech_stop'}})}}));
+  window.addEventListener('kienzledoku-audio-interrupted', () => {{
+    const body = new URLSearchParams({{csrf, do:'speech_stop'}});
+    includePendingChoices(body);
+    return fetch('/action', {{method:'POST', body}});
+  }});
   const initialRevision = {initial_revision};
   const reviewed = document.getElementById('reviewed');
   const writeButton = document.getElementById('write-button');
@@ -1651,8 +1828,7 @@ def page_html(state):
       const elapsed = document.getElementById('speech-elapsed');
       const seconds = Number(data.elapsed_seconds || 0);
       if (elapsed) elapsed.textContent = seconds ? String(Math.floor(seconds/60)).padStart(2,'0') + ':' + String(seconds%60).padStart(2,'0') : '';
-      const live = document.getElementById('live-transcript');
-      if (live) live.value = data.live_transcript || '';
+      renderLive(data);
       const device = document.getElementById('speech-device');
       if (device) device.textContent = data.selected_device_name || 'System-Standardgerät';
       const meter = document.getElementById('input-meter');
@@ -1737,6 +1913,8 @@ def page_html(state):
         technical='' if state.test_patient else technical,
         csrf=html.escape(state.csrf),
         csrf_json=json.dumps(state.csrf),
+        live_corrections_script=LIVE_CORRECTIONS_JS if speech["status"] in ACTIVE_STATUSES else
+            'function includePendingChoices() {} function renderLive() {}',
         temperature_badges=''.join('<span class="server-badge gpu-temperature" title="%s">GPU %s °C</span>' %
             (html.escape(v.get('tooltip','')),html.escape(str(v['value']))) for v in speech.get('gpu_temperatures',[])),
         initial_status=json.dumps(speech["status"]),
@@ -1989,6 +2167,16 @@ def make_handler(state):
                     if state.test_patient and action in ('write', 'write_resolved', 'patient', 'encounter'):
                         self._send_html("Der Testpatient hat keine T2med-Akte.", 403)
                         return
+                    if action == 'speech_correction':
+                        try:
+                            result = state.speech.choose_correction(
+                                (form.get('id') or [''])[0], (form.get('choice') or [''])[0],
+                                (form.get('value') or [''])[0])
+                        except ValueError as exc:
+                            self._send_json({'error': str(exc)}, 400)
+                            return
+                        self._send_json(result)
+                        return
                     if action == 'speech_multilingual':
                         enabled = form.get('enabled')
                         try:
@@ -2057,6 +2245,14 @@ def make_handler(state):
                         state.message = ""
                     elif action == "speech_stop":
                         state.speech.set_quality((form.get('quality') or [None])[0])
+                        # The session lock serializes Stop with an in-flight local click.
+                        # Already applied, outdated or invalid choices cannot block Stop.
+                        for decision in zip(form.get('pending_id', []), form.get('pending_choice', []),
+                                            form.get('pending_value', [])):
+                            try:
+                                state.speech.choose_correction(*decision)
+                            except ValueError:
+                                continue
                         state.speech.stop()
                         state.message = ""
                     elif action == "llm_regenerate":
@@ -2381,11 +2577,11 @@ def self_test():
     extended_resources = client.build_documentation_resources(
         extended, OUTPUT_MODE_STRUCTURED, "KI", DOCUMENT_FIELDS)
     assert [label for label, _resource in extended_resources] == [
-        "Anamnese", "Befund", "EKG", "Sonografie", "Therapie", "Prozedere", "Notiz"
+        "Anamnese", "Sozialanamnese", "Befund", "EKG", "Sonografie", "Therapie", "Prozedere", "Notiz"
     ]
     assert [resource["extension"][0]["valueString"]
             for label, resource in extended_resources
-            if label in ("EKG", "Sonografie", "Notiz")] == ["EKG", "SON", "NOT"]
+            if label in ("Sozialanamnese", "EKG", "Sonografie", "Notiz")] == ["SOZ", "EKG", "SON", "NOT"]
 
     response = {
         "resourceType": "Bundle",

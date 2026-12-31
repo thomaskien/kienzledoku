@@ -31,6 +31,15 @@ def eventually(predicate, timeout=5):
 
 
 class CommanderRecordTests(unittest.TestCase):
+    def test_commander_accepts_only_supported_lead_values_in_ms(self):
+        from kienzledoku_commander.config import Settings
+        self.assertEqual(4000, Settings().asr_lead_ms)
+        for value in (700, 2000, 4000, 6000, 8000):
+            Settings(asr_lead_ms=value).validate()
+        for value in (True, '4000', 4000., -1, 0, 1000, 9000):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'asr_lead_ms'):
+                Settings(asr_lead_ms=value).validate()
+
     def test_audio_stops_and_asr_queue_finishes_before_finalization(self):
         import asyncio
         import kienzledoku_asr_v6 as asr

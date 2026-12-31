@@ -278,7 +278,7 @@ func plan(_ input:Obj)throws->Plan {
                         draft.lines.append("Datenpflege · "+(path.isEmpty ? "Systemzertifikate verwenden":"CA-Datei "+path))
                     }
                 }
-                draft.lines.append("Datenpflege · zuerst den Linux-Server auf 1.1.0 aktualisieren. iPads anschließend in Connect verwalten.")
+                draft.lines.append("Datenpflege · zuerst den Linux-Server auf 1.1.1 aktualisieren. iPads anschließend in Connect verwalten.")
             }
         }
         if mode=="server" {draft.lines.append(id+" · Server "+string(urls,id))}

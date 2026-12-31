@@ -53,6 +53,27 @@ class Mac21(unittest.TestCase):
             core.atomic_write(path,json.dumps(invalid))
             self.assertIsNone(core.resume_choice(self.home,self.hw))
 
+    def test_lead_and_fields_across_upgrades(self):
+        self.assertEqual(self.cfg['asr_lead_ms'], 4000)
+        self.assertNotIn('sozialanamnese',self.cfg['fields'])
+        choices = {k:self.cfg[k] for k in core.RESUME_FIELDS}
+        path = self.home/core.RESUME_FILE
+        choices.pop('asr_lead_ms')
+        core.atomic_write(path,json.dumps(choices))
+        self.assertEqual(core.resume_choice(self.home,self.hw), choices)
+        for ms in (700,2000,4000,6000,8000):
+            core.atomic_write(path,json.dumps(dict(choices,asr_lead_ms=ms)))
+            self.assertEqual(core.resume_choice(self.home,self.hw)['asr_lead_ms'],ms)
+        core.atomic_write(path,json.dumps(dict(choices,asr_lead_ms=123)))
+        self.assertIsNone(core.resume_choice(self.home,self.hw))
+        (self.home/'commander').mkdir()
+        fields=['anamnese','sozialanamnese','sonografie']
+        cfg=dict(self.cfg,asr_lead_ms=6000,fields=fields)
+        (self.home/'commander/config.toml').write_text(core.commander_toml(cfg,self.home/'version',self.home))
+        reopened=core.defaults(self.hw,self.home)
+        self.assertEqual(reopened['asr_lead_ms'],6000)
+        self.assertEqual(reopened['fields'],fields)
+
     def test_update_retains_port(self):
         core.atomic_write(self.home/'installer.json',json.dumps({'listen_port':19191,'server_token':'forbidden'}))
         cfg=core.defaults(self.hw,self.home)

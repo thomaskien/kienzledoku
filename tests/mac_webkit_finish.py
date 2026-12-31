@@ -84,7 +84,7 @@ with tempfile.TemporaryDirectory(prefix='kd-finish-') as name:
         rel='KienzleDoku Connect.app/Contents/MacOS/kienzleconnect'
         assert (apps/rel).read_bytes()==(stage/'pkgs'/rel).read_bytes()
         if previous:
-            print('PASS shipped Connect 2.2.0 from 2.1.3 updated to 2.1.5 payload',variant)
+            print('PASS shipped Connect 2.2.0 from 2.1.3 updated to 2.2.3 payload',variant)
         events=[line.split()[1] for line in r.stdout.splitlines() if line.startswith('TEST ')]
         assert events==['state','preflight','plan','apply']*2+['quit'],events
         print('PASS native WebKit',variant,'->',' '.join(events),'-> terminated')

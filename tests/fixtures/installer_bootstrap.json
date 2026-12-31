@@ -127,6 +127,11 @@
       "default": true
     },
     {
+      "id": "sozialanamnese",
+      "label": "Sozialanamnese",
+      "default": false
+    },
+    {
       "id": "befund",
       "label": "Befund",
       "default": true

@@ -94,7 +94,7 @@ h1{font-size:25px;margin-bottom:6px}
 <option class="ai" value="server">KI-Server</option><option class="ai" value="combined">Arbeitsplatz und KI-Server</option>
 </select></div>
 <p class="hint hintLine" id="intent">Wählen Sie die Module aus. Der Installer legt die Apps direkt in „Programme“ ab.</p>
-<div class="panel" id="server" hidden><div><strong>Commander · Lokale KI</strong><small class="hint" id="aiState">Modelle und Prompts auf diesem Mac verwalten</small></div>
+<div class="panel" id="server" hidden><div><strong>Commander · Lokale KI</strong><small class="hint" id="aiState">Modelle, Whisper-Vorlauf und Prompts auf diesem Mac verwalten</small></div>
 <button class="button" onclick="openTool('commander')">Einrichten oder entfernen …</button></div>
 <div id="rows" class="panel"></div>
 <label class="check-line notice" id="priorManager" hidden><input type="checkbox" id="retireManager"> Alte „KienzleDoku Module.app“ aus Version 2.0 entfernen</label>
@@ -117,7 +117,7 @@ h1{font-size:25px;margin-bottom:6px}
 <div id="addresses" class="panel"></div>
 <p class="notice" id="payment" hidden>SumUp läuft auf dem Praxisserver. Simulation und Livebetrieb legen Sie dort fest. Um die Einrichtung zu verschieben, wählen Sie „Beibehalten“. Hier wird keine Zahlung ausgelöst.</p>
 <div class="panel" id="tablet" hidden><h2>Datenpflege mit Connect 2.2.0</h2>
-<p>Zuerst den Datenpflege-Server unter Linux auf 1.1.0 aktualisieren. Die IP-Beschränkung für die iPad-Verwaltung ist optional. Bei einer Neueinrichtung mit Linux-Installer 2.1.5 ist sie ausgeschaltet. Beim Update bleibt die bisherige Auswahl voreingestellt.</p>
+<p>Zuerst den Datenpflege-Server unter Linux auf 1.1.1 aktualisieren. Die IP-Beschränkung für die iPad-Verwaltung ist optional. Bei einer Neueinrichtung mit Linux-Installer 2.2.0 ist sie ausgeschaltet. Beim Update bleibt die bisherige Auswahl voreingestellt.</p>
 <p><strong>Ohne Beschränkung</strong> kann jeder Rechner mit Zugriff auf den Dienst ohne Verwaltungs-PIN iPads für die gesamte Praxis hinzufügen oder löschen.</p>
 <p>In Connect unter „Datenpflege“ verwalten Sie die gemeinsamen iPads und wählen das Standardgerät für diesen Mac.</p>
 <details id="dpAdvanced"><summary>Optionales CA-Zertifikat</summary>
@@ -144,7 +144,7 @@ h1{font-size:25px;margin-bottom:6px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const defs={connect:['KienzleDoku Connect','2.2.0'],record:['Record','2.1.5',8185],ocr:['OCR','4.1.1',8443],befundwand:['Befundwand','1.6.4',8445],sms:['SMS','2.1.2'],sumup:['SumUp','1.5.2',8446],datenpflege:['Datenpflege','1.1.0',8444],diktat:['Diktat','1.0.1']};
+const defs={connect:['KienzleDoku Connect','2.2.0'],record:['Record','2.2.3',8185],ocr:['OCR','4.1.2',8443],befundwand:['Befundwand','1.6.4',8445],sms:['SMS','2.1.2'],sumup:['SumUp','1.5.2',8446],datenpflege:['Datenpflege','1.1.1',8444],diktat:['Diktat','1.0.1']};
 let info,page=0,withCommander=false;
 function send(action,input={},id=''){
  document.querySelectorAll('button,input,textarea,select').forEach(e=>e.disabled=true);
@@ -225,7 +225,7 @@ function fill(){
  document.querySelectorAll('.ai').forEach(e=>{e.hidden=!info.server;e.disabled=!info.server});
  $('resume').hidden=!info.resume;
  const ai=info.commanderState||{},net=info.networks||[];
- $('aiState').textContent=(ai.installed?'Installiert '+(ai.version||'')+' · ':'')+'Modelle und Prompts verwalten';
+ $('aiState').textContent=(ai.installed?'Installiert '+(ai.version||'')+' · ':'')+'Modelle, Whisper-Vorlauf und Prompts verwalten';
  $('overview').textContent=[info.silicon?'Apple Silicon':'Intel',info.ram?info.ram+' GiB RAM':'',net.length?net[0].address+' · '+net[0].network:'',info.python?'Python 3.12 gefunden':'Python 3.12 fehlt'].filter(Boolean).join('   ·   ');
  $('interfaces').replaceChildren(...net.map(n=>new Option(n.interface+'    '+n.address+'    ·    '+n.network,n.address)));
  $('network').hidden=!net.length;

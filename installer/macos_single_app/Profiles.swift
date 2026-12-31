@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 let pendingProfile=profile.deletingLastPathComponent().appendingPathComponent("Auswahl-Mac-2.1.json")
 let profileFormat="kienzledoku-macos-2.1"
-let badProfile=Failure("Ungültiges Profil. Bitte nur Mac-Profile der Reihe 2.1 und Adressen ohne Zugangsdaten verwenden.")
+let badProfile=Failure("Ungültiges Profil. Bitte nur Mac-Profile der Reihen 2.1 und 2.2 und Adressen ohne Zugangsdaten verwenden.")
 func profileURL(_ url:String,_ id:String)throws->String {
     if url.isEmpty {return ""}
     guard url.count<=512,!url.contains(where:{"%\\@?#".contains($0) || !$0.isASCII || $0.isWhitespace}),
@@ -62,7 +62,7 @@ func profileDialog(_ action:String,_ input:Obj)throws->Obj {
     let data=try json(safeProfile(input))
     let panel=NSSavePanel()
     panel.allowedContentTypes=[.json]
-    panel.nameFieldStringValue="KienzleDoku-Arbeitsplatz-2.1.5.json"
+    panel.nameFieldStringValue="KienzleDoku-Arbeitsplatz-2.2.3.json"
     guard panel.runModal() == .OK,let url=panel.url else {return ["cancelled":true]}
     try data.write(to:url,options:.atomic)
     return ["saved":true]
